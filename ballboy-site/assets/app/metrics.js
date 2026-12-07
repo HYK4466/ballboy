@@ -1,15 +1,22 @@
-/* BallBoy app usage numbers → the same Google Sheet as the landing page, through the class backend
- * as-is (backend/Code.gs: ?action=insert&table=<tab>&data=<json>). Numbers only: never the video,
- * its name, or anything from inside it.
+/* BallBoy app usage numbers: OFF. The app records nothing and sends nothing anywhere: no visits,
+ * events or runs, no Apps Script, no Sheet. API_URL is "", so save() never reaches its fetch, the
+ * only way this file could talk to a server.
  *
- * The backend needs each tab to EXIST with this exact header row, and every row must fill every
- * column (copy-paste lines are in sheet-setup.txt):
+ * app.js still calls track() and saveRun(), and this file still builds a visits row when it loads;
+ * they only build the row. On a computer's local server or with ?dev in the address the row is
+ * printed in the console, as before. For everyone else nothing happens: no console output, and no
+ * visitor id is read or written.
+ *
+ * To turn sending back on, put the class Apps Script web app URL (CONFIG.apiUrl in ../ballboy.js)
+ * in API_URL. Rows then go to backend/Code.gs as ?action=insert&table=<tab>&data=<json>, and the
+ * Sheet needs each tab with this exact header row (copy-paste lines are in sheet-setup.txt):
  *   visits  id lang time_stamp landingUrl referer utm device      one row per page load, like the landing page
  *   events  id time_stamp event detail                            what the visitor did (list below)
  *   runs    id time_stamp device browser video_minutes rally_minutes rallies_found sensitivity
  *           process_seconds status error                          one row per analysis
+ * "id" is the landing page's visitor id (one per browser), so the app's rows would join its visits.
  *
- * Events (the same event+detail is sent once per page load):
+ * Events (the same event+detail is made once per page load):
  *   app_open                         the app page loaded
  *   file_picked     new | saved      a video was picked (saved = analysed before on this device)
  *   analysis_done                    rallies found and shown
@@ -23,19 +30,15 @@
  *   clip_shared     share | save
  *   export_made                      the rallies-only video of the whole match is ready
  *   export_fail     <code>           format | fragmented | no-video | read | error
- *   export_shared   share | save
- *
- * "id" is the landing page's visitor id (one per browser), so the app's rows join its visits.
- * Nothing is sent from a computer's local server or with ?dev in the address: rows are only printed
- * in the console there. For a test on the real site, add ?utm_source=test (results.html leaves it out).
- * Results: results.html in the project folder. */
+ *   export_shared   share | save */
 
-// The class Apps Script web app URL: keep the same as CONFIG.apiUrl in ../ballboy.js. "" = console only.
-const API_URL = "https://script.google.com/macros/s/AKfycbwwZcv-pPJIH81q0npVdlVbjttsdtlKRVsQ2MbpMABcl6Os7aDM5CMFNRwOj8MSg0he/exec";
+// "" = send nothing (now). Sending again: the class Apps Script web app URL, CONFIG.apiUrl in ../ballboy.js.
+const API_URL = "";
 
 const params = new URLSearchParams(location.search);
 const LOCAL = location.hostname === "" || /^(localhost$|127\.|10\.|192\.168\.|\[::1\]$)/.test(location.hostname);
 export const SENDING = !!API_URL && !LOCAL && !params.has("dev");
+const PRINTING = LOCAL || params.has("dev");   // rows in the console: only for the developer
 
 /* ---------- small helpers (same rules as ../ballboy.js) ---------- */
 const pad = (n) => String(n).padStart(2, "0");
@@ -58,7 +61,7 @@ function visitorId() {
   setStored("bb_vid", id);
   return id;
 }
-const VID = visitorId();
+const VID = SENDING || PRINTING ? visitorId() : "";   // no rows going anywhere: no id kept either
 
 /* ---------- which phone and browser (for "does it work on this phone?") ---------- */
 const UA = navigator.userAgent;
@@ -100,7 +103,7 @@ function plainText(row) {
 }
 const warned = {};
 function save(table, row) {
-  console.log("[ballboy]", table, row);
+  if (PRINTING) console.log("[ballboy]", table, row);
   if (!SENDING) return Promise.resolve(true);
   const url = `${API_URL}?action=insert&table=${encodeURIComponent(table)}&data=${encodeURIComponent(JSON.stringify(plainText(row)))}`;
   // keepalive lets it finish even if the visitor leaves the page

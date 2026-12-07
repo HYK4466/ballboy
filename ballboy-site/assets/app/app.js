@@ -3,8 +3,8 @@
  * The work is done by extract.js (sound), detector.js (rallies), editor.js (hand fixes), timeline.js
  * (edit mode's editing strip), player.js (skipping), clip.js (cutting one point), stitch.js (the
  * rallies-only video, and the keyframe table that makes the app show what it will save; loaded in the
- * background, so the rest works without it), store.js (remembering) and metrics.js (usage numbers for
- * the Google Sheet). This file wires them to the page.
+ * background, so the rest works without it), store.js (remembering) and metrics.js (usage numbers:
+ * off, nothing is sent). This file wires them to the page.
  *
  * What you see is what gets saved (12/7): the saved video can only start a point on a keyframe (about
  * every second) and end it at a clean cut. Once the video's table is read, every point is shown, played,
@@ -256,7 +256,8 @@ const STAGES = ["engine", "probe", "sound", "detect"];
 const SPAN = { engine: [0, 0.08], probe: [0.08, 0.1], sound: [0.1, 0.97], detect: [0.97, 1] };
 let wakeLock = null;
 
-/* usage numbers: one "runs" row per analysis, however it ends (numbers only, never the file name) */
+/* usage numbers: one "runs" row per analysis, however it ends (numbers only, never the file name).
+ * metrics.js is off now, so the row is built and sent nowhere. */
 let run = null;   // the analysis going on now: when it started and how far it got
 function reportRun(status, code) {
   if (!run) return;

@@ -1,0 +1,267 @@
+/* BallBoy app page. Builds on ../style.css (colours, buttons, header, and the player look from the
+   landing page's preview, so the real app matches what the landing page showed). */
+
+.sr-only { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+[hidden] { display: none !important; }
+
+.app-main { padding: 28px 0 72px; }
+main section.app-screen { padding: 0; }
+
+/* ---------- 1. pick ---------- */
+.pick { max-width: 600px; margin: 0 auto; padding-top: 6vh !important; text-align: center; }
+.pick h1 { font-size: clamp(1.8rem, 6vw, 2.6rem); }
+.pick-btn { width: min(100%, 360px); margin: 8px 0 4px; }
+.pick-error {
+  margin: 14px auto 0; max-width: 460px; padding: 12px 14px; border-radius: 12px;
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface)); color: var(--danger);
+  font-weight: 700; font-size: .95rem;
+}
+.pick-notes {
+  list-style: none; padding: 0; margin: 28px 0 0;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+  font-size: .88rem; color: var(--muted);
+}
+.pick-notes li { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; }
+
+/* ---------- 2. working ---------- */
+.work {
+  max-width: 520px; margin: 4vh auto 0; padding: 24px !important;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.work h2 { font-size: 1.4rem; margin-bottom: 14px; }
+.work-file { margin: 0 0 6px; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+.progress { height: 12px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.progress span { display: block; height: 100%; width: 0; background: var(--court); border-radius: inherit; transition: width .4s; }
+.work-meta { display: flex; justify-content: space-between; gap: 12px; margin: 8px 0 14px; font-size: .92rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.work-meta strong { color: var(--text); }
+.work-steps { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; font-size: .95rem; }
+.work-steps li { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.work-steps li::before {
+  content: ""; flex: none; width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid var(--line); box-sizing: border-box;
+}
+.work-steps li.now { color: var(--text); font-weight: 700; }
+.work-steps li.now::before { border-color: var(--court); border-top-color: transparent; animation: spin .9s linear infinite; }
+.work-steps li.done::before { content: "✓"; display: grid; place-items: center; border: 0; background: var(--court); color: var(--surface); font-size: .7rem; font-weight: 800; }
+.work-steps small { font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.work-note { font-size: .88rem; color: var(--muted); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .work-steps li.now::before { animation: none; border-top-color: var(--court); } }
+
+/* ---------- 3. watch ---------- */
+.match-summary {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 0 14px;
+  font-variant-numeric: tabular-nums;
+}
+.match-summary .big { font-size: clamp(1.3rem, 4vw, 1.7rem); font-weight: 800; letter-spacing: -0.02em; }
+.match-summary .saved { font-weight: 800; color: var(--court); }
+.match-summary .muted { font-size: .9rem; }
+
+.app-player .screen { background: #000; }
+.app-player .screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.screen:fullscreen { border-radius: 0; aspect-ratio: auto; }
+.screen-chip.wait { background: rgb(0 0 0 / .55); color: #fff; }
+.player.is-playing .big-play { opacity: 0; pointer-events: none; }
+.video-error {
+  position: absolute; inset: auto 12px 12px; margin: 0; padding: 10px 12px; border-radius: 10px;
+  background: rgb(0 0 0 / .75); color: #fff; font-size: .88rem; font-weight: 600;
+}
+.timeline { touch-action: none; }
+.track .seg { transition: none; }
+.player:not(.rallies-only) .track .seg { opacity: .85; }
+.controls-right { margin-left: auto; display: flex; gap: 6px; }
+.p-time { white-space: nowrap; }
+/* phones: the time ("1:02:13 / 2:01:13") gets its own line above the buttons */
+@media (max-width: 520px) {
+  .app-player .controls { flex-wrap: wrap; }
+  .app-player .p-time { order: -1; flex-basis: 100%; margin: 0 0 8px; font-size: .88rem; }
+}
+
+.point-btn .pname small { display: block; font-size: .72rem; font-weight: 600; color: var(--muted); }
+.point-btn > small { flex: none; }
+.point-btn .tag { display: block; font-size: .7rem; font-weight: 700; color: var(--court); }
+.del-btn { flex: none; width: 36px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--danger); cursor: pointer; display: grid; place-items: center; }
+.del-btn:hover { border-color: var(--danger); }
+.no-points { margin: 0; font-size: .88rem; color: var(--muted); }
+.after-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
+
+/* ---------- edit mode ---------- */
+.points-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.edit-toggle {
+  font: inherit; font-size: .82rem; font-weight: 700; padding: 5px 12px; border-radius: 999px; cursor: pointer;
+  border: 1.5px solid var(--line); background: var(--surface); color: var(--text);
+}
+.edit-toggle:hover { border-color: var(--court); }
+/* next to "save": "Edit by hand", then "Done" in the same place */
+.btn-edit { background: var(--court-soft); color: var(--court); border-color: color-mix(in srgb, var(--court) 45%, transparent); }
+.btn-edit:hover { border-color: var(--court); }
+.btn-edit.is-done { background: var(--text); color: var(--bg); border-color: var(--text); }
+.edit-bar { padding: 0 14px 14px; min-width: 0; }
+.edit-hint {
+  position: relative; margin: 10px 0 0; padding: 8px 30px 8px 10px; border-radius: 10px;
+  background: var(--surface-2); font-size: .78rem; line-height: 1.5; color: var(--muted);
+}
+.hint-x {
+  position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border: 0; border-radius: 50%;
+  background: none; color: var(--muted); font-size: 1.1rem; line-height: 1; cursor: pointer;
+}
+.hint-x:hover { background: var(--surface); color: var(--text); }
+.edit-foot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.player.editing .track { background: color-mix(in srgb, var(--wait) 70%, var(--court-soft)); }
+/* on the overview bar: the part of the video the editing strip shows */
+.view-box {
+  position: absolute; top: 1px; bottom: 1px; min-width: 4px; border: 2px solid var(--text); border-radius: 5px;
+  box-shadow: 0 0 0 1px var(--surface); pointer-events: none;
+}
+.bar-summary { display: none; }
+
+/* edit mode's clock: the place in the original, and in the result (of its length), each labelled */
+.p-time .clk { display: inline-flex; align-items: baseline; gap: 5px; }
+.p-time .clk + .clk { margin-left: 10px; padding-left: 10px; border-left: 1.5px solid var(--line); }
+.p-time .clk small { font-size: .7rem; font-weight: 700; color: var(--muted); }
+
+/* the editing strip (timeline.js): canvas under a transparent scroll box, playhead fixed in the middle */
+.strip {
+  position: relative; height: 92px; border-radius: 12px; overflow: hidden;
+  background: var(--surface-2); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.strip-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.strip-scroll {
+  position: absolute; inset: 0; z-index: 1; overflow-x: auto; overflow-y: hidden;
+  touch-action: pan-x pan-y;             /* sideways slides the strip, up/down still scrolls the page */
+  overscroll-behavior-x: contain; scroll-behavior: auto;   /* our own scrolls must land at once */
+  scrollbar-width: none; cursor: grab; outline: none;
+}
+.strip-scroll::-webkit-scrollbar { display: none; }
+.strip-spacer { height: 100%; }
+.strip-playhead {
+  position: absolute; z-index: 3; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px;
+  background: var(--text); box-shadow: 0 0 0 1px var(--surface); pointer-events: none;
+}
+.strip-playhead::before {
+  content: ""; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top-color: var(--text); border-bottom: 0;
+}
+/* a handle: 44 px to grab, a 14 px grip outside the point's edge */
+.strip-handle { position: absolute; z-index: 2; left: 0; width: 44px; touch-action: none; cursor: ew-resize; }
+.strip-handle::before {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 14px; background: var(--court);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .3);
+}
+.strip-handle.start::before { left: 22px; border-radius: 8px 0 0 8px; }
+.strip-handle.end::before { left: 8px; border-radius: 0 8px 8px 0; }
+.strip-handle::after {
+  content: ""; position: absolute; top: 50%; width: 3px; height: 18px; margin-top: -9px; border-radius: 2px; background: var(--surface);
+}
+.strip-handle.start::after { left: 27.5px; }
+.strip-handle.end::after { left: 13.5px; }
+.strip-bubble {
+  position: absolute; z-index: 4; top: 20px; left: 0; padding: 3px 8px; border-radius: 8px;
+  background: var(--text); color: var(--bg); font-size: .78rem; font-weight: 700; white-space: nowrap;
+  font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0;
+}
+.strip-bubble small { display: block; font-size: .7rem; font-weight: 600; opacity: .8; }
+.strip-bubble.show { opacity: 1; }
+
+/* tools: big icon + short label, wrapping in a narrow window; one row with key hints on a computer */
+.edit-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.edit-tools button {
+  flex: 1 1 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 56px; padding: 4px 4px; border-radius: 12px; border: 1.5px solid var(--line);
+  background: var(--surface); color: var(--text); font: inherit; font-size: .74rem; font-weight: 700; cursor: pointer;
+}
+.edit-tools button:not(:disabled):hover { border-color: var(--court); }
+.edit-tools button { touch-action: manipulation; }   /* quick taps (undo, undo) don't zoom the page */
+.edit-tools button b { font-size: 1.25rem; line-height: 1.1; font-weight: 400; }
+.edit-tools button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edit-tools button:disabled { opacity: .4; cursor: default; }
+.edit-tools kbd, .tools-gap { display: none; }
+.strip-zoom { display: flex; gap: 6px; flex: 1 1 100px; }
+.strip-zoom button { font-size: 1.3rem; }
+#deleteBtn:not(:disabled) { color: var(--danger); }
+kbd {
+  display: inline-block; font: 700 .7rem/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  padding: 3px 5px; border-radius: 5px; border: 1px solid var(--line); border-bottom-width: 2px;
+  background: var(--bg); color: var(--muted); white-space: nowrap;
+}
+@media (min-width: 860px) {
+  .edit-tools { align-items: center; }
+  .edit-tools button { flex: none; flex-direction: row; gap: 6px; min-height: 40px; padding: 0 11px; font-size: .84rem; }
+  .edit-tools button b { font-size: 1.05rem; }
+  .edit-tools kbd { display: inline-block; }
+  .tools-gap { display: block; flex: 1 1 0; }
+  .strip-zoom { flex: none; }
+  .strip-zoom button { width: 40px; padding: 0; font-size: 1.2rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .edit-tools button { transition: transform .1s, border-color .15s; }
+  .edit-tools button:not(:disabled):active { transform: scale(.95); }
+  .strip-bubble { transition: opacity .15s; }
+}
+
+/* the shortcuts list (a popover: a click outside or Esc closes it) */
+.keys-pop {
+  width: min(440px, 100% - 32px); max-height: calc(100vh - 40px); overflow-y: auto; padding: 18px 20px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--shadow);
+}
+.keys-pop h4 { margin: 0 0 12px; font-size: 1rem; }
+.keys-pop dl { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 7px 14px; margin: 0; font-size: .86rem; }
+.keys-pop dt { white-space: nowrap; color: var(--muted); font-size: .8rem; }
+.keys-pop dd { margin: 0; }
+.keys-note { margin: 12px 0 0; font-size: .78rem; color: var(--muted); }
+
+/* ---------- edit mode on a computer: everything needed to edit on one screen ----------
+   The page uses the window's width and height: video and point list on top, the editing strip and its
+   tools across the full width under both, "Done" and "save" under that. The video gets the height
+   that is left and keeps its shape (--ar, set from the video), so 1280 × 720 fits without scrolling;
+   below 540 px of height the page scrolls instead of squashing it. */
+@media (min-width: 860px) {
+  body.edit-mode .wrap { width: min(1680px, 100% - 40px); }
+  body.edit-mode .app-main { padding: 10px 0 12px; }
+  body.edit-mode #playerScreen { display: flex; flex-direction: column; height: max(540px, calc(100vh - 61px - 22px)); }
+  body.edit-mode .match-summary { display: none; }
+  body.edit-mode .bar-summary {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin: 0 auto 0 18px;
+    font-size: .86rem; font-variant-numeric: tabular-nums;
+  }
+  body.edit-mode .bar-summary .big { font-size: 1rem; font-weight: 800; }
+  body.edit-mode .bar-summary .saved { font-weight: 800; color: var(--court); }
+  body.edit-mode .player {
+    flex: 1 1 0; min-height: 0;
+    grid-template-columns: minmax(0, 1fr) clamp(270px, 22vw, 340px);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "bar bar" "main list" "edit edit";
+  }
+  body.edit-mode .player-bar { grid-area: bar; padding: 6px 14px; }
+  body.edit-mode .player-main { grid-area: main; display: flex; flex-direction: column; min-height: 0; padding: 10px 14px 4px; }
+  body.edit-mode .screen {
+    flex: 1 1 0; min-height: 120px; width: auto; max-width: 100%; align-self: center; aspect-ratio: var(--ar, 16 / 9);
+  }
+  body.edit-mode .timeline { margin: 8px 0 2px; }
+  body.edit-mode .controls button { width: 38px; height: 38px; }
+  body.edit-mode .controls button.main { width: 42px; height: 42px; }
+  body.edit-mode .points { grid-area: list; min-height: 0; }
+  body.edit-mode .sens-hint { display: none; }    /* room for the list; the level's name stays */
+  body.edit-mode .point-list { flex: 1 1 0; min-height: 60px; max-height: none; align-content: start; }
+  body.edit-mode .edit-bar { grid-area: edit; padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+  body.edit-mode .edit-tools { margin-top: 8px; }
+  body.edit-mode .after-row { margin-top: 10px; }
+  /* messages: under the header, away from the tools and the buttons at the bottom */
+  body.edit-mode .toast { top: 72px; bottom: auto; transform: translate(-50%, -16px); }
+  body.edit-mode .toast.show { transform: translate(-50%, 0); }
+}
+
+/* ---------- clip popup ---------- */
+.clip-dialog { width: min(440px, 100% - 32px); padding: 26px 20px 20px; }
+.clip-dialog h3 { margin: 0 28px 14px; }
+.clip-dialog video { display: block; width: 100%; max-height: 50vh; border-radius: 12px; background: #000; }
+.clip-working { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 120px; margin: 0; color: var(--muted); font-weight: 700; }
+.spinner { width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--court); animation: spin .9s linear infinite; }
+.clip-meta { margin: 10px 0 0; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.clip-meta:empty { display: none; }
+.clip-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+.clip-actions .btn { flex: 1 1 140px; }
+.clip-error { margin: 10px 0 0; color: var(--danger); font-weight: 700; }
+
+/* rallies-only video popup: the clip popup's look, plus a note; scrolls on short (sideways) phones */
+.export-dialog { max-height: 92vh; overflow-y: auto; }
+.export-note { margin: 6px 0 0; font-size: .82rem; color: var(--muted); }

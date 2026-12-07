@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  BallBoy (볼보이) fake-door landing page.
+  Presents the service as if it is already live and records who tries to sign up.
+  The thank-you popup after signing up is where visitors learn it isn't open yet
+  (the "door" of the fake-door test).
+
+  Tracking, the demo, the form and the backend URL live in assets/ballboy.js.
+  The Google Sheet tabs it needs are listed in ../sheet-setup.txt.
+-->
+<title>볼보이 — 공 줍는 시간은 볼보이가 치워드려요</title>
+<meta name="description" content="휴대폰으로 찍은 테니스 경기 영상에서 공 줍는 시간을 잘라내고 랠리만 남겨드려요. 갤럭시·아이폰 모두 지원.">
+<meta property="og:title" content="볼보이 — 공 줍는 시간은 볼보이가 치워드려요">
+<meta property="og:description" content="휴대폰으로 찍은 테니스 경기 영상, 랠리만 남겨드려요. 무료로 시작하세요.">
+<meta property="og:type" content="website">
+<!-- Picture shown in KakaoTalk / Threads / Instagram link previews (made by promo/render.sh).
+     Must be the full address: link previews don't understand relative paths.
+     No og:url on purpose: some apps would then open that address and drop the ?utm_source tag. -->
+<meta property="og:image" content="https://ball-boy.netlify.app/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎾</text></svg>">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/style.css">
+<script>
+  window.BB_PAGE = {
+    title: {
+      ko: "볼보이 — 공 줍는 시간은 볼보이가 치워드려요",
+      en: "BallBoy — Ball-picking time? BallBoy clears it away."
+    }
+  };
+</script>
+<script src="assets/lang.js"></script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="logo" href="#hero">
+      <svg class="logo-ball" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#D4EF3F" stroke="rgb(0 0 0 / .12)"/><path d="M5.5 6.5c5.2 4.2 5.2 14.8 0 19M26.5 6.5c-5.2 4.2-5.2 14.8 0 19" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <span class="ko">볼보이</span><span class="en">BallBoy</span>
+    </a>
+    <div class="header-actions">
+      <div class="lang-toggle" role="group" aria-label="Language / 언어">
+        <button type="button" data-set-lang="ko" aria-pressed="true">KO</button>
+        <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <a class="btn btn-primary btn-sm" href="#signup" data-door data-cta="header"><span class="ko">무료로 시작</span><span class="en">Start free</span></a>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- ===================== hero + interactive demo ===================== -->
+  <section class="hero" id="hero">
+    <div class="wrap">
+      <div class="hero-copy">
+        <span class="eyebrow">🎾 <span class="ko">테니스 경기 영상 자동 편집</span><span class="en">Automatic tennis match editing</span></span>
+        <h1><span class="ko">공 줍는 시간은<br>볼보이가 치워드려요</span><span class="en">Ball-picking time?<br>BallBoy clears it away.</span></h1>
+        <p class="lead ko">휴대폰으로 찍은 테니스 경기에서 공 줍고 서브 준비하는 시간을 싹 잘라내, 랠리만 남겨드려요.</p>
+        <p class="lead en">We cut the ball-chasing and serve prep out of the tennis matches you film on your phone, and keep only the rallies.</p>
+        <div class="hero-ctas">
+          <a class="btn btn-primary" href="#signup" data-door data-cta="hero"><span class="ko">내 경기 영상 올리기</span><span class="en">Upload my match</span></a>
+          <a class="btn btn-ghost" href="#how" data-cta="hero_how"><span class="ko">어떻게 작동하나요?</span><span class="en">How it works</span></a>
+        </div>
+        <p class="hero-note"><span class="ko">갤럭시 · 아이폰 모두 OK · 앱 설치 없음</span><span class="en">Galaxy &amp; iPhone · No app to install</span></p>
+      </div>
+
+      <!-- Demo: drag the slider, press the button. EDIT RALLY_SHARE in assets/ballboy.js once you've measured a real match. -->
+      <div class="demo" id="demo">
+        <div class="demo-top">
+          <span class="demo-tag"><span class="ko">직접 해보세요</span><span class="en">Try it</span></span>
+          <label class="demo-length" for="demo-length">
+            <span class="ko">경기 길이</span><span class="en">Match length</span>
+            <output data-demo-length>2시간</output>
+          </label>
+        </div>
+        <input id="demo-length" class="demo-slider" type="range" min="30" max="180" step="10" value="120" data-demo-slider>
+
+        <div class="tl-row">
+          <span>
+            <span class="when-raw"><span class="ko">원본 경기 영상</span><span class="en">Original video</span></span>
+            <span class="when-cut"><span class="ko">랠리만 남은 영상</span><span class="en">Rallies only</span></span>
+          </span>
+          <span class="time" data-demo-time>2:00:00</span>
+        </div>
+        <div class="tl-bar" data-demo-bar></div>
+
+        <div class="demo-bottom">
+          <button class="demo-btn" type="button" data-demo-toggle>
+            <span class="when-raw"><span class="ko">▶ 볼보이 적용하기</span><span class="en">▶ Apply BallBoy</span></span>
+            <span class="when-cut"><span class="ko">↺ 원본 다시 보기</span><span class="en">↺ Show original</span></span>
+          </button>
+          <span class="demo-saved when-cut">⏱ <span class="ko"><b data-demo-saved-ko></b> 절약</span><span class="en">saved <b data-demo-saved-en></b></span></span>
+        </div>
+        <p class="tl-legend">
+          <span><i class="dot-rally"></i><span class="ko">랠리</span><span class="en">Rally</span></span>
+          <span><i class="dot-wait"></i><span class="ko">대기 시간</span><span class="en">Waiting</span></span>
+          <span class="tl-caption"><span class="ko">실제 길이는 경기마다 달라요</span><span class="en">Actual length varies by match</span></span>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== how it works (one short section) ===================== -->
+  <section id="how" class="how alt">
+    <div class="wrap">
+      <h2 class="reveal"><span class="ko">이렇게 작동해요</span><span class="en">How it works</span></h2>
+      <ol class="flow">
+        <li class="reveal">
+          <span class="flow-icon" aria-hidden="true">🎥</span>
+          <div><strong><span class="ko">경기 영상 올리기</span><span class="en">Upload your match</span></strong>
+          <small><span class="ko">폰으로 찍은 영상 그대로</span><span class="en">Straight from your phone</span></small></div>
+        </li>
+        <li class="reveal">
+          <span class="flow-icon" aria-hidden="true">✂️</span>
+          <div><strong><span class="ko">대기 시간 자동 삭제</span><span class="en">Waiting cut automatically</span></strong>
+          <small><span class="ko">공 줍기 · 서브 준비 · 코트 체인지</span><span class="en">Ball pickup, serve prep, changeovers</span></small></div>
+        </li>
+        <li class="reveal">
+          <span class="flow-icon" aria-hidden="true">▶️</span>
+          <div><strong><span class="ko">랠리만 쭉</span><span class="en">Just the rallies</span></strong>
+          <small><span class="ko">2시간 경기를 약 25분으로</span><span class="en">A 2-hour match in about 25 minutes</span></small></div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ===================== when BallBoy helps: use-case tabs (from BALLBOY.md, section 2) ===================== -->
+  <section id="who">
+    <div class="wrap">
+      <div class="section-head center reveal">
+        <h2><span class="ko">이럴 때 볼보이를 써보세요</span><span class="en">When BallBoy helps</span></h2>
+      </div>
+      <div class="who reveal" data-who>
+        <div class="who-tabs" role="tablist" aria-label="Use cases">
+          <button type="button" role="tab" id="tab-review" aria-controls="who-review" aria-selected="true" data-who-tab="review">🎯 <span class="ko">내 경기 복기</span><span class="en">Review my game</span></button>
+          <button type="button" role="tab" id="tab-coach" aria-controls="who-coach" aria-selected="false" tabindex="-1" data-who-tab="coach">🧑‍🏫 <span class="ko">레슨 · 코칭</span><span class="en">Lessons &amp; coaching</span></button>
+          <button type="button" role="tab" id="tab-share" aria-controls="who-share" aria-selected="false" tabindex="-1" data-who-tab="share">📣 <span class="ko">명장면 공유</span><span class="en">Share a great rally</span></button>
+        </div>
+
+        <div class="who-panel" role="tabpanel" id="who-review" aria-labelledby="tab-review" data-who-panel="review">
+          <div class="who-text">
+            <h3><span class="ko">약점은 랠리 속에 있어요</span><span class="en">Your weak spots are in the rallies</span></h3>
+            <ul>
+              <li><span class="ko">포인트 단위로 넘기며 놓친 샷만 다시 보기</span><span class="en">Skip point by point to the shots you missed</span></li>
+              <li><span class="ko">2시간 경기를 출퇴근길 25분에</span><span class="en">A 2-hour match on a 25-minute commute</span></li>
+            </ul>
+          </div>
+          <div class="who-visual" aria-hidden="true">
+            <div class="mock-row"><span class="ko">포인트 3</span><span class="en">Point 3</span><span class="bar" style="--w:80%"></span><small>0:31</small></div>
+            <div class="mock-row on"><span class="ko">포인트 4</span><span class="en">Point 4</span><span class="bar" style="--w:40%"></span><small>0:14</small><span class="mock-tag"><span class="ko">▶ 재생 중</span><span class="en">▶ Playing</span></span></div>
+            <div class="mock-row"><span class="ko">포인트 5</span><span class="en">Point 5</span><span class="bar" style="--w:22%"></span><small>0:07</small></div>
+            <div class="mock-row"><span class="ko">포인트 6</span><span class="en">Point 6</span><span class="bar" style="--w:70%"></span><small>0:26</small></div>
+          </div>
+        </div>
+
+        <div class="who-panel" role="tabpanel" id="who-coach" aria-labelledby="tab-coach" data-who-panel="coach" hidden>
+          <div class="who-text">
+            <h3><span class="ko">레슨생 경기, 필요한 장면만</span><span class="en">Your student's match, just the points that matter</span></h3>
+            <ul>
+              <li><span class="ko">수강생이 찍은 영상에서 포인트만 골라 보기</span><span class="en">Go straight to the points in your student's video</span></li>
+              <li><span class="ko">짚어줄 장면을 링크 하나로 바로 보내기</span><span class="en">Send the moment to discuss as one link</span></li>
+            </ul>
+          </div>
+          <div class="who-visual chat" aria-hidden="true">
+            <p class="chat-head"><span class="ko">수강생 A</span><span class="en">Student A</span></p>
+            <div class="bubble me"><span class="clip">🎾 <span class="ko">포인트 7 · 0:18</span><span class="en">Point 7 · 0:18</span> ▶</span></div>
+            <div class="bubble me"><span class="ko">7번 포인트, 서브 토스가 조금 낮아요</span><span class="en">Point 7: your serve toss is a bit low</span></div>
+            <div class="bubble"><span class="ko">아 이거였구나! 다음 레슨 때 연습할게요</span><span class="en">So that's it! I'll work on it next lesson</span></div>
+          </div>
+        </div>
+
+        <div class="who-panel" role="tabpanel" id="who-share" aria-labelledby="tab-share" data-who-panel="share" hidden>
+          <div class="who-text">
+            <h3><span class="ko">오늘의 명장면, 단톡방에 바로</span><span class="en">Today's best rally, straight to the club chat</span></h3>
+            <ul>
+              <li><span class="ko">마음에 드는 랠리 하나만 골라 공유</span><span class="en">Pick one rally and share just that</span></li>
+              <li><span class="ko">카톡 · 인스타에 그대로 올리기</span><span class="en">Post it to KakaoTalk or Instagram as is</span></li>
+            </ul>
+          </div>
+          <div class="who-visual chat" aria-hidden="true">
+            <p class="chat-head"><span class="ko">🎾 토요 테니스 모임</span><span class="en">🎾 Saturday tennis club</span></p>
+            <div class="bubble me"><span class="clip">🎾 <span class="ko">오늘 최장 랠리 · 0:35</span><span class="en">Longest rally today · 0:35</span> ▶</span></div>
+            <div class="bubble"><span class="ko">와 이걸 받아내네 👏</span><span class="en">How did you get that back 👏</span></div>
+            <div class="bubble"><span class="ko">다음 주에 복수전 갑니다 🔥</span><span class="en">Rematch next week 🔥</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== service preview: a simulated BallBoy player ===================== -->
+  <!-- Everything here is drawn and animated by assets/ballboy.js (section 4). The match is made up. -->
+  <section id="preview" class="alt">
+    <div class="wrap">
+      <div class="section-head center reveal">
+        <h2><span class="ko">볼보이로 보면 이렇게 보여요</span><span class="en">Here's what BallBoy looks like</span></h2>
+        <p class="muted ko">데모 경기를 재생해 보세요. ‘랠리만 보기’를 끄면 원본과 비교할 수 있어요.</p>
+        <p class="muted en">Play the demo match. Turn off “Rallies only” to compare with the original.</p>
+      </div>
+
+      <div class="player reveal" id="player">
+        <div class="player-bar">
+          <span class="player-title">🎾 <span class="ko">11월 2일 · 동호회 경기</span><span class="en">Nov 2 · Club match</span> <span class="sample-tag"><span class="ko">데모</span><span class="en">demo</span></span></span>
+          <label class="switch">
+            <input type="checkbox" data-p-mode checked>
+            <span class="switch-track" aria-hidden="true"></span>
+            <span class="ko">랠리만 보기</span><span class="en">Rallies only</span>
+          </label>
+        </div>
+
+        <div class="player-main">
+          <div class="screen">
+            <svg class="court" viewBox="0 0 320 180" aria-hidden="true">
+              <rect width="320" height="180" fill="#2F6B4F"/>
+              <rect x="40" y="30" width="240" height="120" fill="#2F5D8C" stroke="#fff" stroke-width="1.5"/>
+              <path d="M40 45H280M40 135H280M100 45V135M220 45V135M100 90H220M40 90H44M276 90H280" stroke="#fff" stroke-width="1.2" fill="none"/>
+              <path d="M160 22V158" stroke="#E9EFEA" stroke-width="2.4"/>
+              <circle cx="160" cy="22" r="2.2" fill="#E9EFEA"/><circle cx="160" cy="158" r="2.2" fill="#E9EFEA"/>
+              <g class="spare-balls" fill="#D4EF3F">
+                <circle cx="12" cy="20" r="2.2"/><circle cx="18" cy="160" r="2.2"/><circle cx="305" cy="28" r="2.2"/><circle cx="300" cy="166" r="2.2"/><circle cx="150" cy="168" r="2.2"/>
+              </g>
+              <ellipse id="pv-shadow" cx="60" cy="92" rx="3" ry="1.4" fill="#000" opacity=".3"/>
+              <circle id="pv-ball" cx="60" cy="90" r="2.6" fill="#D4EF3F" stroke="#9DB52A" stroke-width=".6"/>
+              <circle id="pv-a" cx="30" cy="90" r="7" fill="#FF7A59" stroke="#fff" stroke-width="1.6"/>
+              <circle id="pv-b" cx="290" cy="90" r="7" fill="#A78BFA" stroke="#fff" stroke-width="1.6"/>
+            </svg>
+            <span class="screen-chip" data-p-chip></span>
+            <span class="skip-flash" data-p-skip></span>
+            <button class="big-play" type="button" data-p-bigplay aria-label="Play / 재생">▶</button>
+          </div>
+
+          <div class="timeline" data-p-timeline aria-hidden="true">
+            <div class="track"></div>
+            <span class="playhead"></span>
+          </div>
+
+          <div class="controls">
+            <button type="button" data-p-prev aria-label="이전 포인트 / Previous point">⏮</button>
+            <button type="button" class="main" data-p-play aria-label="재생 / Play">▶</button>
+            <button type="button" data-p-next aria-label="다음 포인트 / Next point">⏭</button>
+            <span class="p-time" data-p-time>0:00 / 0:00</span>
+            <span class="p-speed" title="미리보기는 8배속으로 재생돼요 / The preview plays at 8x">8×</span>
+          </div>
+        </div>
+
+        <aside class="points">
+          <div class="points-head">
+            <strong><span class="ko">찾은 포인트</span><span class="en">Points found</span> <span class="count" data-p-count>0</span></strong>
+            <label class="sens">
+              <span class="ko">탐지 민감도</span><span class="en">Sensitivity</span>
+              <input type="range" min="1" max="3" step="1" value="2" data-p-sens>
+              <output data-p-sens-label></output>
+            </label>
+            <p class="sens-hint" data-p-hint></p>
+          </div>
+          <ol class="point-list" data-p-list></ol>
+        </aside>
+      </div>
+      <div class="preview-cta reveal">
+        <a class="btn btn-primary" href="#signup" data-door data-cta="preview"><span class="ko">내 경기 영상으로 해보기 →</span><span class="en">Try it with my match →</span></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== compared with what people do now (BALLBOY.md, section 3) ===================== -->
+  <section id="compare">
+    <div class="wrap">
+      <div class="section-head center reveal">
+        <h2><span class="ko">지금 하는 방법과 비교해 보세요</span><span class="en">Compared with what you do now</span></h2>
+      </div>
+      <div class="compare">
+        <article class="cmp reveal">
+          <h3>⏩ <span class="ko">그냥 넘겨보기</span><span class="en">Scrubbing through</span></h3>
+          <ul>
+            <li class="bad"><span class="ko">2시간 그대로</span><span class="en">All 2 hours of it</span></li>
+            <li class="bad"><span class="ko">원하는 장면 찾기 어려움</span><span class="en">Hard to find the shot you want</span></li>
+            <li class="bad"><span class="ko">결국 다시 안 보게 됨</span><span class="en">You end up never watching</span></li>
+          </ul>
+        </article>
+        <article class="cmp reveal">
+          <h3>✂️ <span class="ko">직접 편집</span><span class="en">Editing it yourself</span></h3>
+          <ul>
+            <li class="bad"><span class="ko">포인트마다 손으로 자르기</span><span class="en">Cutting every point by hand</span></li>
+            <li class="bad"><span class="ko">경기보다 오래 걸리는 편집</span><span class="en">Editing takes longer than the match</span></li>
+            <li class="bad"><span class="ko">편집 앱이 따로 필요</span><span class="en">Needs a separate editing app</span></li>
+          </ul>
+        </article>
+        <article class="cmp cmp-best reveal">
+          <h3>🎾 <span class="ko">볼보이</span><span class="en">BallBoy</span></h3>
+          <ul>
+            <li class="good"><span class="ko">약 25분이면 경기 전체</span><span class="en">The whole match in about 25 minutes</span></li>
+            <li class="good"><span class="ko">포인트 단위로 바로 이동</span><span class="en">Jump point by point</span></li>
+            <li class="good"><span class="ko">랠리 하나만 골라 공유</span><span class="en">Share a single rally</span></li>
+            <li class="good"><span class="ko">갤럭시 · 아이폰 모두 OK</span><span class="en">Galaxy and iPhone both work</span></li>
+          </ul>
+          <a class="btn btn-primary" href="#signup" data-door data-cta="compare"><span class="ko">내 경기 영상 올리기</span><span class="en">Upload my match</span></a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== closing call to action (opens the upload popup) ===================== -->
+  <section id="signup" class="alt">
+    <div class="wrap">
+      <div class="final-card reveal">
+        <span class="final-icon" aria-hidden="true">🎾</span>
+        <h2><span class="ko">지금 바로 랠리만 남겨보세요</span><span class="en">Keep just the rallies, starting now</span></h2>
+        <p class="muted"><span class="ko">휴대폰에 있는 경기 영상 하나면 충분해요.</span><span class="en">One match video from your phone is all it takes.</span></p>
+        <a class="btn btn-primary btn-lg" href="#signup" data-door data-cta="final"><span class="ko">내 경기 영상 올리기</span><span class="en">Upload my match</span></a>
+        <p class="fine"><span class="ko">무료 · 갤럭시 · 아이폰 OK · 앱 설치 없음</span><span class="en">Free · Galaxy &amp; iPhone · No app to install</span></p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <span>© 2026 <span class="ko">볼보이</span><span class="en">BallBoy</span></span>
+  </div>
+</footer>
+
+<!-- phones only: register button that follows you once the hero is out of view -->
+<a class="float-cta btn btn-primary" href="#signup" data-door data-cta="floating" aria-hidden="true" tabindex="-1"><span class="ko">무료로 시작하기</span><span class="en">Start for free</span></a>
+
+<!-- small message for the preview's share buttons -->
+<p class="toast" data-p-toast role="status" aria-live="polite"></p>
+
+<!-- upload popup = the door. Every upload/start button opens it.
+     It asks people to register (name, email) before uploading. Nothing is uploaded:
+     after registering, the thank-you popup says the service isn't open yet (the reveal). -->
+<dialog id="upload" class="upload-dialog" aria-labelledby="upload-title">
+  <button class="dialog-x" type="button" data-upload-close aria-label="닫기 / Close">×</button>
+  <h3 id="upload-title">🎥 <span class="ko">경기 영상 올리기</span><span class="en">Upload your match</span></h3>
+  <p class="upload-lead muted"><span class="ko">영상을 올리려면 이름과 이메일로 간단히 등록해 주세요.</span><span class="en">To upload, just register with your name and email.</span></p>
+
+  <form id="signup-form" novalidate>
+    <!-- spam trap: people never see this field, bots fill it in -->
+    <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+
+    <div class="field">
+      <label for="name"><span class="ko">이름</span><span class="en">Name</span> <span class="req">*</span></label>
+      <input id="name" type="text" name="name" autocomplete="name" maxlength="50" data-ph-ko="홍길동" data-ph-en="Your name">
+    </div>
+
+    <div class="field">
+      <label for="email"><span class="ko">이메일</span><span class="en">Email</span> <span class="req">*</span></label>
+      <input id="email" type="email" name="email" autocomplete="email" inputmode="email" placeholder="you@example.com">
+    </div>
+
+    <div class="field">
+      <label for="question"><span class="ko">궁금한 점이나 바라는 점</span><span class="en">Any question or wish?</span> <span class="opt"><span class="ko">(선택)</span><span class="en">(optional)</span></span></label>
+      <textarea id="question" name="question" rows="2" maxlength="300" data-ph-ko="예: 복식 경기도 되나요?" data-ph-en="e.g. Will it work for doubles?"></textarea>
+    </div>
+
+    <div class="field">
+      <label class="consent">
+        <input type="checkbox" name="consent">
+        <span><span class="ko">개인정보 수집 · 이용에 동의합니다</span><span class="en">I agree to the collection and use of my personal data</span> <span class="req"><span class="ko">(필수)</span><span class="en">(required)</span></span></span>
+      </label>
+      <details class="consent-details">
+        <summary><span class="ko">자세히 보기</span><span class="en">Details</span></summary>
+        <p class="ko">수집 항목: 이름, 이메일, 질문(선택)<br>이용 목적: 볼보이 서비스 안내 및 질문 답변<br>보유 기간: 안내를 마친 뒤 즉시 삭제<br>동의하지 않으셔도 되지만, 그 경우 등록할 수 없어요.</p>
+        <p class="en">What we collect: name, email, your question (optional)<br>Why: to send you BallBoy updates and answer your question<br>How long: deleted once we've contacted you<br>You can say no, but then you can't register.</p>
+      </details>
+    </div>
+
+    <div class="submit-row">
+      <button class="btn btn-primary" type="submit"><span class="ko">등록하고 계속하기</span><span class="en">Register and continue</span></button>
+    </div>
+    <p class="form-msg" role="status" aria-live="polite"></p>
+    <p class="fine"><span class="ko">등록은 무료예요. 결제 정보는 받지 않아요.</span><span class="en">Registering is free. No payment details needed.</span></p>
+  </form>
+</dialog>
+
+<!-- thank-you popup = the reveal. Shown only after the registration is saved, so it doesn't change
+     the numbers, and people who left their name and email learn the service isn't open yet. -->
+<dialog id="thanks" aria-labelledby="thanks-title">
+  <div class="ball-burst" aria-hidden="true"></div>
+  <h3 id="thanks-title"><span class="ko">등록 완료! 🎾</span><span class="en">You're registered! 🎾</span></h3>
+  <p class="muted"><span class="ko">그런데 볼보이는 아직 서비스 준비 중이에요. 서비스가 열리면 이 이메일로 가장 먼저 알려드릴게요.</span><span class="en">Heads up: BallBoy isn't open yet. We're still getting it ready, and we'll email you first when it's live.</span><br><strong data-email></strong></p>
+  <div class="actions"><button class="btn btn-primary" type="button" data-close><span class="ko">닫기</span><span class="en">Close</span></button></div>
+</dialog>
+
+<script src="assets/ballboy.js"></script>
+</body>
+</html>

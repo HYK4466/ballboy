@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--
+  BallBoy app: pick a match video, find the rallies, watch only the rallies, fix them by hand.
+  Everything runs in the browser; the video never leaves this device. Made for a computer browser
+  (12/7); a phone-sized window still works.
+    assets/app/extract.js   video file → loudness curve (ffmpeg.wasm in vendor/ffmpeg/)
+    assets/app/detector.js  loudness curve → hits → rallies → points to watch
+    assets/app/player.js    plays the original file and skips the waiting time
+    assets/app/store.js     remembers analysed matches and hand fixes on this device (IndexedDB)
+    assets/app/editor.js    hand fixes: remove, move the start or end of, split, or add a point
+    assets/app/timeline.js  edit mode's editing strip: the video's timeline zoomed in, handles to trim
+    assets/app/clip.js      cuts one point into a small .mp4 to share or save
+    assets/app/stitch.js    the whole match, rallies only, as one file (a new file made of pieces of the
+                            original, no ffmpeg); also reads the keyframe table when a video is picked,
+                            so the app shows each point exactly as the saved video will have it
+    assets/app/metrics.js   usage numbers for the Google Sheet (visits, events, runs; never the video)
+    assets/app/app.js       this page: screens, progress, point list, sensitivity
+  Not linked from the landing page yet, and hidden from search engines until launch
+  (remove the robots line then). Plan: ../../BUILD-PLAN.md
+-->
+<meta name="robots" content="noindex">
+<title>볼보이 — 랠리만 보기</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎾</text></svg>">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/app/app.css">
+<script>
+  window.BB_PAGE = { title: { ko: "볼보이 — 랠리만 보기", en: "BallBoy — Just the rallies" } };
+</script>
+<script src="../assets/lang.js"></script>
+</head>
+<body class="app">
+<header class="site-header">
+  <div class="wrap">
+    <a class="logo" href="../">
+      <svg class="logo-ball" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#D4EF3F" stroke="rgb(0 0 0 / .12)"/><path d="M5.5 6.5c5.2 4.2 5.2 14.8 0 19M26.5 6.5c-5.2 4.2-5.2 14.8 0 19" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <span class="ko">볼보이</span><span class="en">BallBoy</span>
+    </a>
+    <div class="header-actions">
+      <div class="lang-toggle" role="group" aria-label="Language / 언어">
+        <button type="button" data-set-lang="ko" aria-pressed="true">KO</button>
+        <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap app-main">
+  <!-- outside the screens on purpose: some phones won't open a picker whose input is inside a hidden block -->
+  <input class="sr-only" type="file" id="fileInput" accept="video/*">
+
+  <!-- ========== 1. pick a video ========== -->
+  <section class="app-screen pick" id="pickScreen">
+    <span class="eyebrow">🎾 <span class="ko">랠리만 보기</span><span class="en">Just the rallies</span></span>
+    <h1><span class="ko">경기 영상을 골라 주세요</span><span class="en">Pick your match video</span></h1>
+    <p class="muted">
+      <span class="ko">찍은 경기 영상 그대로 괜찮아요. 공 치는 소리로 랠리를 찾아, 대기 시간은 건너뛰고 보여드려요.</span>
+      <span class="en">Any match video, just as you filmed it. BallBoy finds the rallies by the sound of the ball and skips the waiting time.</span>
+    </p>
+    <label for="fileInput" class="btn btn-primary btn-lg pick-btn">🎥 <span class="ko">내 경기 영상 고르기</span><span class="en">Pick my match video</span></label>
+    <p class="pick-error" id="pickError" role="alert" hidden></p>
+    <ul class="pick-notes">
+      <li>🔒 <span class="ko">영상은 이 기기 밖으로 나가지 않아요</span><span class="en">Your video never leaves this device</span></li>
+      <li>📱 <span class="ko">갤럭시 · 아이폰 영상 모두 OK</span><span class="en">Galaxy &amp; iPhone videos</span></li>
+      <li>🔊 <span class="ko">소리가 녹음된 영상이어야 해요</span><span class="en">The video needs its sound</span></li>
+    </ul>
+  </section>
+
+  <!-- ========== 2. finding the rallies ========== -->
+  <section class="app-screen work" id="workScreen" hidden>
+    <p class="work-file" id="workFile"></p>
+    <h2><span class="ko">랠리를 찾고 있어요</span><span class="en">Finding the rallies</span></h2>
+    <div class="progress" aria-hidden="true"><span id="workBar"></span></div>
+    <p class="work-meta"><strong id="workPct">0%</strong> <span id="workEta"></span></p>
+    <ol class="work-steps">
+      <li data-stage="engine"><span class="ko">볼보이 준비</span><span class="en">Getting ready</span> <small id="engineBytes"></small></li>
+      <li data-stage="probe"><span class="ko">영상 확인</span><span class="en">Checking the video</span></li>
+      <li data-stage="sound"><span class="ko">공 치는 소리 찾기</span><span class="en">Listening for the ball</span></li>
+      <li data-stage="detect"><span class="ko">랠리 묶기</span><span class="en">Grouping rallies</span></li>
+    </ol>
+    <p class="work-note">🔆 <span class="ko">끝날 때까지 화면을 켜 두고 이 페이지에 머물러 주세요.</span><span class="en">Keep the screen on and stay on this page until it's done.</span></p>
+    <button class="btn btn-ghost" type="button" id="cancelBtn"><span class="ko">취소</span><span class="en">Cancel</span></button>
+  </section>
+
+  <!-- ========== 3. watch ========== -->
+  <section class="app-screen watch" id="playerScreen" hidden>
+    <div class="match-summary" id="matchSummary"></div>
+
+    <div class="player app-player" id="player">
+      <div class="player-bar">
+        <span class="player-title">🎾 <span id="matchTitle"></span></span>
+        <!-- edit mode on a computer: the summary above is hidden to make room, so it shows here -->
+        <span class="bar-summary" id="barSummary"></span>
+        <label class="switch">
+          <input type="checkbox" id="modeToggle" checked>
+          <span class="switch-track" aria-hidden="true"></span>
+          <span class="ko">랠리만 보기</span><span class="en">Rallies only</span>
+        </label>
+      </div>
+
+      <div class="player-main">
+        <div class="screen" id="screen">
+          <video id="video" playsinline preload="auto"></video>
+          <span class="screen-chip" id="chip" hidden></span>
+          <span class="skip-flash" id="skipFlash"></span>
+          <button class="big-play" type="button" id="bigPlay" aria-label="재생 / Play">▶</button>
+          <p class="video-error" id="videoError" hidden></p>
+        </div>
+
+        <div class="timeline" id="timeline">
+          <div class="track" id="track"></div>
+          <!-- edit mode: the part of the video the editing strip shows -->
+          <span class="view-box" id="viewBox" hidden></span>
+          <span class="playhead" id="playhead"></span>
+        </div>
+
+        <div class="controls">
+          <button type="button" id="prevBtn" aria-label="이전 포인트 / Previous point">⏮</button>
+          <button type="button" class="main" id="playBtn" aria-label="재생 / Play">▶</button>
+          <button type="button" id="nextBtn" aria-label="다음 포인트 / Next point">⏭</button>
+          <!-- watching: one clock; edit mode: the place in the original and in the result, labelled -->
+          <span class="p-time" id="timeLabel">0:00 / 0:00</span>
+          <span class="controls-right">
+            <button type="button" id="shareCurBtn" aria-label="이 포인트 공유 / Share this point">📤</button>
+            <button type="button" id="fsBtn" aria-label="전체 화면 / Full screen">⛶</button>
+          </span>
+        </div>
+      </div>
+
+      <!-- edit mode: the editing strip (timeline.js) zoomed in under a fixed playhead, and the tools.
+           On a computer it spans the whole width, under the video and the list. -->
+      <div class="edit-bar" id="editBar" hidden>
+        <div id="strip"></div>
+        <div class="edit-tools" role="toolbar" aria-label="편집 도구 / Edit tools">
+          <button type="button" id="startHereBtn"><b aria-hidden="true">⇤</b><span class="ko">여기부터</span><span class="en">Start here</span><kbd>Q</kbd></button>
+          <button type="button" id="endHereBtn"><b aria-hidden="true">⇥</b><span class="ko">여기까지</span><span class="en">End here</span><kbd>W</kbd></button>
+          <button type="button" id="splitBtn"><b aria-hidden="true">✂️</b><span class="ko">자르기</span><span class="en">Split</span><kbd>S</kbd></button>
+          <button type="button" id="deleteBtn"><b aria-hidden="true">🗑</b><span class="ko">삭제</span><span class="en">Delete</span><kbd data-key="delete">Del</kbd></button>
+          <button type="button" id="addBtn"><b aria-hidden="true">＋</b><span class="ko">추가</span><span class="en">Add</span><kbd>A</kbd></button>
+          <span class="tools-gap" aria-hidden="true"></span>
+          <button type="button" id="undoBtn"><b aria-hidden="true">↶</b><span class="ko">되돌리기</span><span class="en">Undo</span><kbd data-key="undo">Ctrl+Z</kbd></button>
+          <button type="button" id="redoBtn"><b aria-hidden="true">↷</b><span class="ko">다시</span><span class="en">Redo</span><kbd data-key="redo">Ctrl+Y</kbd></button>
+          <span class="strip-zoom">
+            <button type="button" id="zoomOutBtn" aria-label="축소 / Zoom out">−</button>
+            <button type="button" id="zoomInBtn" aria-label="확대 / Zoom in">+</button>
+          </span>
+          <button type="button" class="keys-btn" id="keysBtn" popovertarget="keysPop"><b aria-hidden="true">⌨</b><span class="ko">단축키</span><span class="en">Shortcuts</span></button>
+        </div>
+        <div class="keys-pop" id="keysPop" popover>
+          <h4><span class="ko">단축키</span><span class="en">Keyboard shortcuts</span></h4>
+          <dl>
+            <dt><kbd>Space</kbd></dt><dd><span class="ko">재생 / 멈춤</span><span class="en">Play / pause</span></dd>
+            <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd><span class="ko">한 프레임 뒤 / 앞</span><span class="en">One frame back / forward</span></dd>
+            <dt><kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd></dt><dd><span class="ko">1초 뒤 / 앞</span><span class="en">1 second back / forward</span></dd>
+            <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd><span class="ko">이전 / 다음 포인트</span><span class="en">Previous / next point</span></dd>
+            <dt><kbd>Q</kbd></dt><dd><span class="ko">여기부터: 지금 위치를 시작으로</span><span class="en">Start here: the point starts at the playhead</span></dd>
+            <dt><kbd>W</kbd></dt><dd><span class="ko">여기까지: 지금 위치를 끝으로</span><span class="en">End here: the point ends at the playhead</span></dd>
+            <dt><kbd>S</kbd></dt><dd><span class="ko">자르기</span><span class="en">Split</span></dd>
+            <dt><kbd data-key="delete">Del</kbd></dt><dd><span class="ko">삭제</span><span class="en">Delete</span></dd>
+            <dt><kbd>A</kbd></dt><dd><span class="ko">추가</span><span class="en">Add</span></dd>
+            <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd><span class="ko">확대 / 축소</span><span class="en">Zoom in / out</span></dd>
+            <dt><kbd data-key="undo">Ctrl+Z</kbd></dt><dd><span class="ko">되돌리기</span><span class="en">Undo</span></dd>
+            <dt><kbd data-key="redo">Ctrl+Y</kbd></dt><dd><span class="ko">다시</span><span class="en">Redo</span></dd>
+          </dl>
+          <p class="keys-note"><span class="ko">한글 입력 상태에서도 돼요.</span><span class="en">Works with the Korean keyboard on, too.</span></p>
+        </div>
+      </div>
+
+      <aside class="points">
+        <div class="points-head">
+          <div class="points-title">
+            <strong><span class="ko">찾은 포인트</span><span class="en">Points found</span> <span class="count" id="pointCount">0</span></strong>
+            <!-- a second way in, for windows where the button under the player is out of sight -->
+            <button type="button" class="edit-toggle" id="editBtnSmall"></button>
+          </div>
+          <label class="sens">
+            <span class="ko">탐지 민감도</span><span class="en">Sensitivity</span>
+            <input type="range" min="1" max="3" step="1" value="2" id="sens">
+            <output id="sensLabel"></output>
+          </label>
+          <p class="sens-hint" id="sensHint"></p>
+        </div>
+        <ol class="point-list" id="pointList"></ol>
+        <p class="no-points" id="noPoints" hidden>
+          <span class="ko">이 민감도에서는 랠리를 찾지 못했어요. 민감도를 높여 보세요.</span>
+          <span class="en">No rallies at this sensitivity. Try a higher one.</span>
+        </p>
+        <!-- edit mode: how it works, until it is closed once -->
+        <p class="edit-hint" id="editHint" hidden>
+          <span class="ko">띠를 끌거나 휠로 넘겨 장면을 찾으세요. 포인트를 누르고 양 끝을 끌면 길이가 바뀌어요. Q / W 는 지금 위치를 시작 / 끝으로 맞춰요.</span>
+          <span class="en">Drag the strip or use the wheel to find a moment. Click a point and drag its ends to trim it. Q / W start / end it at the playhead.</span>
+          <button type="button" class="hint-x" id="hintClose" aria-label="닫기 / Close">×</button>
+        </p>
+        <div class="edit-foot" id="editFoot" hidden>
+          <button type="button" class="btn btn-ghost btn-sm" id="resetBtn"><span class="ko">처음 결과로</span><span class="en">Reset all</span></button>
+          <!-- only with ?dev in the address: hand-checked points as JSON, the ground truth for tools/eval -->
+          <button type="button" class="btn btn-ghost btn-sm" id="labelsBtn" hidden><span class="ko">정답 파일 (JSON)</span><span class="en">Labels (JSON)</span></button>
+        </div>
+      </aside>
+    </div>
+
+    <div class="after-row">
+      <!-- edit mode on and off: "Edit by hand", then "Done" in the same place -->
+      <button type="button" class="btn btn-edit" id="editBtn" aria-pressed="false"></button>
+      <button type="button" class="btn btn-ghost" id="exportBtn" disabled>🎬 <span class="ko">랠리만 모은 영상 저장</span><span class="en">Save a rallies-only video</span></button>
+      <label for="fileInput" class="btn btn-ghost pick-again">🎥 <span class="ko">다른 영상 고르기</span><span class="en">Pick another video</span></label>
+    </div>
+  </section>
+</main>
+
+<!-- clip of one point: made in the browser, then shared or saved -->
+<dialog class="clip-dialog" id="clipDialog">
+  <button type="button" class="dialog-x" id="clipClose" aria-label="닫기 / Close">×</button>
+  <h3 id="clipTitle"></h3>
+  <p class="clip-working" id="clipWorking"><span class="spinner" aria-hidden="true"></span> <span class="ko">클립 만드는 중…</span><span class="en">Making the clip…</span></p>
+  <video id="clipVideo" playsinline controls hidden></video>
+  <p class="clip-meta" id="clipMeta"></p>
+  <div class="clip-actions" id="clipActions" hidden>
+    <button type="button" class="btn btn-primary" id="clipShare">📤 <span class="ko">공유하기</span><span class="en">Share</span></button>
+    <a class="btn btn-ghost" id="clipSave" download>⬇️ <span class="ko">저장</span><span class="en">Save</span></a>
+  </div>
+  <p class="clip-error" id="clipError" role="alert" hidden></p>
+</dialog>
+
+<!-- the whole match, rallies only, as one file (stitch.js): made in the browser, then shared or saved -->
+<dialog class="clip-dialog export-dialog" id="exportDialog">
+  <button type="button" class="dialog-x" id="exportClose" aria-label="닫기 / Close">×</button>
+  <h3 id="exportTitle"></h3>
+  <p class="clip-working" id="exportWorking"><span class="spinner" aria-hidden="true"></span> <span class="ko">랠리를 모으는 중…</span><span class="en">Putting the rallies together…</span></p>
+  <video id="exportVideo" playsinline controls preload="metadata" hidden></video>
+  <p class="clip-meta" id="exportMeta"></p>
+  <p class="export-note" id="exportNote" hidden></p>
+  <div class="clip-actions" id="exportActions" hidden>
+    <button type="button" class="btn btn-primary" id="exportShare">📤 <span class="ko">공유하기</span><span class="en">Share</span></button>
+    <a class="btn btn-ghost" id="exportSave" download>⬇️ <span class="ko">저장</span><span class="en">Save</span></a>
+  </div>
+  <p class="clip-error" id="exportError" role="alert" hidden></p>
+</dialog>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<script type="module" src="../assets/app/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+# Only the product implementation is tracked:
+#   ballboy-site/  backend/  tools/  results.html  sheet-setup.txt  BUILD-PLAN.md
+# Everything below stays on this computer.
+
+# macOS and editor files
+.DS_Store
+.claude/
+
+# Match footage, labels, caches and rendered output (hundreds of MB)
+videos/
+out/
+
+# Course material: presentation, promotion, business write-up
+presentation/
+promo/
+BALLBOY.md
+
+# Class MVT template the project started from (ballboy-site/ replaced it)
+site/
+postman/
+README.md
+
+# Throwaway test pages, not part of the product
+ballboy-test/
+backend-lecture-test/
+
+# Start page for the local server only; never deployed, links to ballboy-test/
+/index.html
+
+# Things that may appear later
+node_modules/
+.env
+.env.*
+*.log

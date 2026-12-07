@@ -22,6 +22,12 @@
  * Also dropped: data tracks (iPhones carry several), and the movie's metadata (it holds the GPS place).
  * Used by app.js ("rallies-only video" button). Runs in Node too, for tools/stitch-check.mjs.
  *
+ * Fragmented files (a moov with an "mvex" box, then "moof" + "mdat" pairs: written in pieces so an
+ * unfinished recording still plays; ffmpeg, OBS and streaming tools write them) are read the same way.
+ * Each moof lists its samples; they are added after the moov's own (often empty) list, so everything
+ * after the reading is the same as for an ordinary file, and the new file is an ordinary one. A
+ * recording cut off in its last fragment loses only that fragment.
+ *
  * readCuts(file) gives the app the same rules before anything is saved: where a saved point can start
  * (the keyframes) and the exact part of the original each point will get (planVideo itself), so the
  * player, the editing strip and the totals show what the saved video will really contain.
@@ -43,8 +49,11 @@ const AVC = new Set(["avc1", "avc2", "avc3", "avc4"]);
 const MERGE_GAP = 64 * 1024;       // byte ranges closer than this are copied as one (the gap stays unused)
 const MAX_SAMPLES = 20e6;          // per track; more means one sample per sound value (raw PCM), not handled
 const U32 = 0x100000000;
+const ROLL = ["roll", "prol"];     // the sample groups kept for sound (see rollGroups)
+const UNMAPPED = 0xffffffff;       // a fragment sample no sbgp box mentions (it gets the sgpd's default)
 
 const format = (msg) => new StitchError("format", msg);
+const fragmented = (msg) => new StitchError("fragmented", msg);
 
 /**
  * Builds the rallies-only video.
@@ -145,6 +154,12 @@ async function openMovie(file) {
   const movie = parseMovie(top.moov, top.moovHeader);
   const video = pickVideo(movie.tracks);
   if (!video) throw new StitchError("no-video", "this file has no video track");
+  if (movie.trex) {
+    checkPlayable(video);                 // before reading every fragment for nothing
+    await readFragments(file, top.moovEnd, movie);
+    // an ordinary file with an empty track is refused while its table is read (parseSamples)
+    if (movie.tracks.some((t) => !t.n)) throw format("a track has no samples (no complete fragment yet?)");
+  }
   const others = movie.tracks.filter((t) => t !== video && (t.kind === "audio" || (t.kind === "video" && !t.sync && !t.ctts)));
   for (const t of [video, ...others]) checkPlayable(t);
   return { top, movie, video, others, line: videoLine(video) };
@@ -181,7 +196,9 @@ async function readTop(file) {
       header = 16;
     } else if (boxSize === 0) boxSize = size - pos;
     if (boxSize < header) throw format("broken box at byte " + pos);
-    if (type === "moof") throw new StitchError("fragmented", "fragmented MP4 (moof boxes)");
+    // a fragmented file has its moov first; fragments before it are a stream's pieces without their
+    // start, or a layout we don't know
+    if (type === "moof") throw fragmented("movie fragments before the moov box");
     if (type === "ftyp" && !ftyp) {
       if (boxSize > 4096) throw format("broken ftyp box");
       ftyp = await readBytes(file, pos, pos + boxSize);
@@ -190,7 +207,7 @@ async function readTop(file) {
       if (pos + boxSize > size) throw format("the moov box is cut off (unfinished recording?)");
       const moov = await readBytes(file, pos, pos + boxSize);
       const brand = ftyp ? String.fromCharCode(ftyp[8], ftyp[9], ftyp[10], ftyp[11]) : "qt  ";
-      return { ftyp, moov, moovHeader: header, isMov: brand === "qt  " };
+      return { ftyp, moov, moovHeader: header, moovEnd: pos + boxSize, isMov: brand === "qt  " };
     }
     pos += boxSize;
   }
@@ -219,21 +236,23 @@ function parseMovie(buf, moovHeader) {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const kids = boxes(dv, moovHeader, buf.length);
   if (pick(kids, "cmov")) throw format("compressed moov (old QuickTime)");
-  if (pick(kids, "mvex")) throw new StitchError("fragmented", "fragmented MP4 (mvex box)");
   const mvhd = pick(kids, "mvhd");
   if (!mvhd) throw format("no mvhd box");
   const timescale = dv.getUint8(mvhd.body) === 1 ? dv.getUint32(mvhd.body + 20) : dv.getUint32(mvhd.body + 12);
   if (!timescale) throw format("movie timescale is 0");
+  // mvex: the file may go on in fragments after the moov (trex = each track's defaults for them)
+  const mvex = pick(kids, "mvex");
+  const trex = mvex ? parseTrex(dv, mvex) : null;
   const tracks = [];
   for (const b of kids) if (b.type === "trak") {
-    const t = parseTrack(dv, buf, b, timescale);
+    const t = parseTrack(dv, buf, b, timescale, !!trex);
     if (t) tracks.push(t);
   }
-  return { buf, dv, kids, mvhd, timescale, tracks };
+  return { buf, dv, kids, mvhd, timescale, tracks, trex };
 }
 
 /** One trak box -> its timing, codec and sample tables. Returns null for tracks we drop. */
-function parseTrack(dv, buf, trak, movieTs) {
+function parseTrack(dv, buf, trak, movieTs, fragments) {
   const kids = boxes(dv, trak.body, trak.end);
   const tkhd = pick(kids, "tkhd"), mdia = pick(kids, "mdia");
   if (!tkhd || !mdia) throw format("broken trak box");
@@ -253,14 +272,14 @@ function parseTrack(dv, buf, trak, movieTs) {
   if (!stsd) throw format("no sample description");
   const entries = sampleEntries(dv, stsd);
   const t = {
-    kind, timescale, trak, kids, mdia, mdiaKids, minf, minfKids, stsd, entries,
+    kind, timescale, trak, kids, mdia, mdiaKids, minf, minfKids, stblKids, stsd, entries,
     id: dv.getUint32(tkhd.body + (dv.getUint8(tkhd.body) === 1 ? 20 : 12)),
     enabled: (dv.getUint32(tkhd.body) & 1) === 1,
     codec: entries.length ? entries[0].type : "????",
     nalLength: nalLengthSize(dv, entries[0]),
     selfContained: selfContained(dv, minfKids, entries),
     edit: parseEdit(dv, pick(kids, "edts"), movieTs, timescale),
-    ...parseSamples(dv, stblKids),
+    ...parseSamples(dv, stblKids, fragments),
   };
   return t;
 }
@@ -334,14 +353,21 @@ function parseEdit(dv, edts, movieTs, mediaTs) {
   return { delaySec: delay / movieTs, media, lengthSec: length ? length / movieTs : Infinity };
 }
 
-/** Sample tables -> typed arrays, one entry per sample (decode order). */
-function parseSamples(dv, kids) {
+/**
+ * Sample tables -> typed arrays, one entry per sample (decode order). With `fragments` (the movie has
+ * an mvex box) the table may be empty: the samples are then all in the fragments (readFragments).
+ */
+function parseSamples(dv, kids, fragments) {
   const need = (b, what) => { if (!b) throw format("missing " + what + " box"); return b; };
   const fits = (b, bytes) => { if (b.body + bytes > b.end) throw format(`broken ${b.type} box`); };
 
   // sizes
   let n, sizes, fixedSize = 0;
   const stsz = pick(kids, "stsz"), stz2 = pick(kids, "stz2");
+  if (fragments) {
+    const box = stsz || stz2;
+    if (!box || box.body + 12 > box.end || !dv.getUint32(box.body + 8)) return noSamples();
+  }
   if (stsz) {
     fixedSize = dv.getUint32(stsz.body + 4);
     n = dv.getUint32(stsz.body + 8);
@@ -449,32 +475,49 @@ function parseSamples(dv, kids) {
   return { n, sizes, fixedSize, dts, ctts, cttsVersion, sync, offsets, chunkOf, chunkSdi, groups: rollGroups(dv, kids, n) };
 }
 
+/** What parseSamples gives for a fragmented file's empty table. */
+function noSamples() {
+  return { n: 0, sizes: new Uint32Array(0), fixedSize: 0, dts: new Float64Array(1), ctts: null, cttsVersion: 0, sync: null,
+    offsets: new Float64Array(0), chunkOf: new Uint32Array(0), chunkSdi: new Uint32Array(0), groups: [] };
+}
+
 /**
  * Sound "roll" / "prol" sample groups (pre-roll: how many earlier packets a decoder needs). Apple
  * writes one for AAC, and AVFoundation needs it: without it, it assumes 2112 samples of encoder delay
- * ON TOP of the edit list and plays the sound 48 ms early. Returns [{sgpd box, group index per sample}].
- * Other groups are dropped (the HEVC "sync" group would name the NAL type we change).
+ * ON TOP of the edit list and plays the sound 48 ms early. Returns [{type, sgpd (the box's bytes),
+ * group index per sample}]. Other groups are dropped (the HEVC "sync" group would name the NAL type
+ * we change).
  */
 function rollGroups(dv, kids, n) {
   const out = [];
   for (const sbgp of kids.filter((b) => b.type === "sbgp")) {
-    const v = dv.getUint8(sbgp.body), type = fourcc(dv, sbgp.body + 4);
-    if (type !== "roll" && type !== "prol") continue;
+    const type = fourcc(dv, sbgp.body + 4);
+    if (!ROLL.includes(type)) continue;
     const sgpd = kids.find((b) => b.type === "sgpd" && fourcc(dv, b.body + 4) === type);
     if (!sgpd) continue;
-    let p = sbgp.body + 8 + (v === 1 ? 4 : 0);
-    const e = dv.getUint32(p);
-    p += 4;
-    if (p + 8 * e > sbgp.end) throw format("broken sbgp box");
-    const index = new Uint32Array(n);
-    for (let k = 0, i = 0; k < e && i < n; k++) {
-      const count = dv.getUint32(p + 8 * k), g = dv.getUint32(p + 8 * k + 4);
-      for (let j = 0; j < count && i < n; j++) index[i++] = g;
-    }
-    out.push({ type, sgpd, index });
+    out.push({ type, sgpd: boxBytes(dv, sgpd), index: sbgpIndex(dv, sbgp, n, 0) });
   }
   return out;
 }
+
+/** An sbgp box -> the group index of each of n samples (`fill` for samples past its end). */
+function sbgpIndex(dv, sbgp, n, fill) {
+  const v = dv.getUint8(sbgp.body);
+  let p = sbgp.body + 8 + (v === 1 ? 4 : 0);
+  const e = dv.getUint32(p);
+  p += 4;
+  if (p + 8 * e > sbgp.end) throw format("broken sbgp box");
+  const index = new Uint32Array(n);
+  let i = 0;
+  for (let k = 0; k < e && i < n; k++) {
+    const count = dv.getUint32(p + 8 * k), g = dv.getUint32(p + 8 * k + 4);
+    for (let j = 0; j < count && i < n; j++) index[i++] = g;
+  }
+  if (fill) index.fill(fill, i);
+  return index;
+}
+
+const boxBytes = (dv, b) => new Uint8Array(dv.buffer, dv.byteOffset + b.start, b.end - b.start);
 
 function checkCount(n) {
   if (n > MAX_SAMPLES) throw format("too many samples in one track (uncompressed sound?)");
@@ -500,6 +543,299 @@ function cleanSegments(segments) {
     .sort((a, b) => a.start - b.start);
 }
 
+/* ---------- fragmented files ---------- */
+
+/** mvex/trex boxes: per track id, the defaults its fragments' samples take. */
+function parseTrex(dv, mvex) {
+  const out = new Map();
+  for (const b of boxes(dv, mvex.body, mvex.end)) {
+    if (b.type !== "trex") continue;
+    if (b.body + 24 > b.end) throw format("broken trex box");
+    out.set(dv.getUint32(b.body + 4), { sdi: dv.getUint32(b.body + 8), duration: dv.getUint32(b.body + 12),
+      size: dv.getUint32(b.body + 16), flags: dv.getUint32(b.body + 20) });
+  }
+  return out;
+}
+
+/**
+ * Reads every moof after the moov and adds its samples to the tracks, after the moov's own. A 2-hour
+ * match can have thousands of fragments and each read of a File is a separate trip in the browser, so
+ * there is one read per moof: it starts at the moof, is a little longer than the moofs so far, and so
+ * also takes in the header of the mdat after it (whose size says where the next moof is). The video
+ * itself is never read (a read may take a little of the mdat after a moof: the slack for its size).
+ * Stops at the first moof whose samples run past the end of the file, or at bytes that are not a box:
+ * an unfinished recording keeps every complete fragment.
+ */
+async function readFragments(file, from, movie) {
+  const size = file.size;
+  const tracks = new Map();         // track id -> {t: our track (null: dropped), trex, next decode time, runs}
+  for (const [id, trex] of movie.trex) {
+    const t = movie.tracks.find((x) => x.id === id) || null;
+    tracks.set(id, { t, trex, next: t ? t.dts[t.n] : 0, runs: [] });
+  }
+  let buf = new Uint8Array(0), bufAt = 0, dv = new DataView(buf.buffer), ahead = 1024, last = 0;
+  const load = async (p, n) => {     // [p, p + n) into buf (cut at the end of the file); returns p's place in it
+    n = Math.min(n, size - p);
+    if (p < bufAt || p + n > bufAt + buf.length) {
+      buf = await readBytes(file, p, Math.min(size, p + Math.max(n, ahead)));
+      bufAt = p;
+      dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    }
+    return p - bufAt;
+  };
+  for (let pos = from; pos + 8 <= size;) {
+    const q = await load(pos, 16);
+    let boxSize = dv.getUint32(q), header = 8;
+    const type = fourcc(dv, q + 4);
+    if (!/^[\x20-\x7e]{4}$/.test(type)) break;                     // zeros or garbage after an unfinished recording
+    if (boxSize === 1) {
+      if (size - pos < 16) break;
+      boxSize = dv.getUint32(q + 8) * U32 + dv.getUint32(q + 12);
+      header = 16;
+    } else if (boxSize === 0) boxSize = size - pos;
+    if (boxSize < header) break;
+    if (type === "moof") {
+      if (pos + boxSize > size) break;                               // cut off inside the moof
+      const m = await load(pos, boxSize + 16);
+      const frag = parseMoof(dv, m + header, m + boxSize, pos, tracks);
+      if (frag.end > size) break;                                    // its samples are cut off
+      for (const r of frag.runs) if (r.s.t) r.s.runs.push(r);
+      // the next read: as long as the larger of the last two moofs, and some (files with one moof
+      // per track alternate two sizes)
+      ahead = Math.ceil(Math.max(boxSize, last) * 1.25) + 16 + 256;
+      last = boxSize;
+    }
+    pos += boxSize;
+  }
+  for (const s of tracks.values()) if (s.t && s.runs.length) addRuns(s.t, s.runs, movie.dv);
+}
+
+/**
+ * One moof -> its sample runs (one per trun), not yet added to the tracks, and where its sample data
+ * ends. Where a run's samples are follows the standard: a traf's data starts at its base-data-offset,
+ * else at the moof (default-base-is-moof, or the first traf), else where the previous traf's data
+ * ended; a trun's data-offset counts from there, and a trun without one follows the run before it.
+ * Decode times start at the traf's tfdt, else where the track's previous run ended.
+ */
+function parseMoof(dv, start, end, moofPos, tracks) {
+  const runs = [];
+  let prevEnd = moofPos, dataEnd = 0, first = true;
+  for (const traf of boxes(dv, start, end)) {
+    if (traf.type !== "traf") continue;
+    const kids = boxes(dv, traf.body, traf.end), tfhd = pick(kids, "tfhd");
+    if (!tfhd || tfhd.body + 8 > tfhd.end) throw format("broken traf box");
+    const tf = dv.getUint32(tfhd.body) & 0xffffff, id = dv.getUint32(tfhd.body + 4);
+    const s = tracks.get(id);
+    if (!s) throw format(`broken fragment (no trex box for track ${id})`);
+    let p = tfhd.body + 8;
+    const field = (wide) => {
+      if (p + (wide ? 8 : 4) > tfhd.end) throw format("broken tfhd box");
+      const x = wide ? dv.getUint32(p) * U32 + dv.getUint32(p + 4) : dv.getUint32(p);
+      p += wide ? 8 : 4;
+      return x;
+    };
+    const base = tf & 1 ? field(true) : tf & 0x20000 || first ? moofPos : prevEnd;
+    const d = {
+      sdi: tf & 2 ? field() : s.trex.sdi,
+      duration: tf & 8 ? field() : s.trex.duration,
+      size: tf & 0x10 ? field() : s.trex.size,
+      flags: tf & 0x20 ? field() : s.trex.flags,
+    };
+    first = false;
+    const tfdt = pick(kids, "tfdt");
+    if (tfdt) {
+      if (tfdt.body + 8 > tfdt.end) throw format("broken tfdt box");
+      s.next = dv.getUint8(tfdt.body) === 1 ? dv.getUint32(tfdt.body + 4) * U32 + dv.getUint32(tfdt.body + 8) : dv.getUint32(tfdt.body + 4);
+    }
+    if (tf & 0x10000) {                                    // duration-is-empty: a gap in the track, no samples
+      s.next += d.duration;
+      prevEnd = base;
+      continue;
+    }
+    const own = [];
+    let at = base;
+    for (const b of kids) {
+      if (b.type !== "trun") continue;
+      const r = parseTrun(dv, b, d, base, at, s.next);
+      at = r.offset + r.bytes;
+      s.next = r.dts0 + r.ticks;
+      dataEnd = Math.max(dataEnd, at);
+      if (r.n) { r.s = s; r.sdi = d.sdi; own.push(r); }
+    }
+    prevEnd = at;
+    trafGroups(dv, kids, own);
+    runs.push(...own);
+  }
+  return { runs, end: dataEnd };
+}
+
+/** One trun box: its samples' durations, sizes, flags and composition offsets, and where they are. */
+function parseTrun(dv, b, d, base, at, time) {
+  if (b.body + 8 > b.end) throw format("broken trun box");
+  const version = dv.getUint8(b.body), f = dv.getUint32(b.body) & 0xffffff, n = dv.getUint32(b.body + 4);
+  checkCount(n);
+  const hasDur = f & 0x100, hasSize = f & 0x200, hasFlags = f & 0x400, hasCto = f & 0x800;
+  let p = b.body + 8;
+  const need = (f & 1 ? 4 : 0) + (f & 4 ? 4 : 0) + 4 * n * (!!hasDur + !!hasSize + !!hasFlags + !!hasCto);
+  if (p + need > b.end) throw format("broken trun box");
+  let offset = at, firstFlags = null;
+  if (f & 1) { offset = base + dv.getInt32(p); p += 4; }
+  if (f & 4) { firstFlags = dv.getUint32(p); p += 4; }
+  if (offset < 0) throw format("broken trun box");
+  const dur = new Uint32Array(n), size = new Uint32Array(n), flags = new Uint32Array(n);
+  const cto = hasCto ? new Int32Array(n) : null;
+  let bytes = 0, ticks = 0;
+  for (let i = 0; i < n; i++) {
+    if (hasDur) { dur[i] = dv.getUint32(p); p += 4; } else dur[i] = d.duration;
+    if (hasSize) { size[i] = dv.getUint32(p); p += 4; } else size[i] = d.size;
+    if (hasFlags) { flags[i] = dv.getUint32(p); p += 4; } else flags[i] = i === 0 && firstFlags !== null ? firstFlags : d.flags;
+    // read as signed in both versions, like the moov's ctts: version 0 means unsigned, but a value past
+    // 2^31 can only be a negative offset written under the wrong version, and ffmpeg reads it signed too
+    if (cto) { cto[i] = dv.getInt32(p); p += 4; }
+    bytes += size[i];
+    ticks += dur[i];
+  }
+  return { n, offset, bytes, dts0: time, ticks, dur, size, flags, cto, version, groups: [] };
+}
+
+/**
+ * A traf's roll/prol sbgp boxes, split over its runs: per run, the group index of each sample
+ * (UNMAPPED past the sbgp's end) and the traf's own sgpd entries (see fragmentGroups).
+ */
+function trafGroups(dv, kids, own) {
+  let n = 0;
+  for (const r of own) n += r.n;
+  for (const sbgp of kids) {
+    if (sbgp.type !== "sbgp" || !ROLL.includes(fourcc(dv, sbgp.body + 4))) continue;
+    const type = fourcc(dv, sbgp.body + 4);
+    const sgpd = kids.find((b) => b.type === "sgpd" && fourcc(dv, b.body + 4) === type);
+    const local = sgpd ? sgpdEntries(dv, sgpd) : [];
+    const index = sbgpIndex(dv, sbgp, n, UNMAPPED);
+    let k = 0;
+    for (const r of own) { r.groups.push({ type, index: index.subarray(k, k + r.n), local }); k += r.n; }
+  }
+}
+
+/**
+ * Adds a track's fragment runs (file order) after its moov samples. Each run is one chunk; a sample is
+ * a keyframe when its flags don't have sample_is_non_sync_sample (0x10000). A run's decode times
+ * follow its tfdt, as ffmpeg and so Chrome and Edge show them: a gap before a fragment lengthens the
+ * sample before it, and a first tfdt above 0 starts the track that much later. AVFoundation (Safari)
+ * starts the track at 0 whatever the first tfdt says, so for such a file (a piece cut out of a live
+ * stream; recorders start at 0) Safari shows other times than the app reads.
+ */
+function addRuns(t, runs, dv) {
+  const n0 = t.n, c0 = t.chunkSdi.length;
+  let n = n0;
+  for (const r of runs) n += r.n;
+  checkCount(n);
+  const sizes = new Uint32Array(n), offsets = new Float64Array(n), dts = new Float64Array(n + 1);
+  const chunkOf = new Uint32Array(n), chunkSdi = new Uint32Array(c0 + runs.length), sync = new Uint8Array(n);
+  const ctts = t.ctts || runs.some((r) => r.cto) ? new Int32Array(n) : null;
+  sizes.set(t.sizes);
+  offsets.set(t.offsets);
+  dts.set(t.dts.subarray(0, n0));
+  chunkOf.set(t.chunkOf);
+  chunkSdi.set(t.chunkSdi);
+  if (t.ctts) ctts.set(t.ctts);
+  if (t.sync) sync.set(t.sync); else sync.fill(1, 0, n0);
+  let i = n0;
+  runs.forEach((r, c) => {
+    if (i && !(r.dts0 > dts[i - 1])) throw fragmented("fragment decode times go backwards");
+    chunkSdi[c0 + c] = r.sdi;
+    for (let j = 0, d = r.dts0, off = r.offset; j < r.n; j++, i++) {
+      sizes[i] = r.size[j];
+      offsets[i] = off;
+      off += r.size[j];
+      dts[i] = d;
+      d += r.dur[j];
+      chunkOf[i] = c0 + c;
+      if (r.cto) ctts[i] = r.cto[j];
+      sync[i] = r.flags[j] & 0x10000 ? 0 : 1;
+    }
+  });
+  const lastRun = runs[runs.length - 1];
+  dts[n] = lastRun.dts0 + lastRun.ticks;
+  let lowest = 0;
+  if (ctts) for (let k = 0; k < n; k++) if (ctts[k] < lowest) lowest = ctts[k];
+  const groups = fragmentGroups(dv, t, runs, n);
+  Object.assign(t, {
+    n, sizes, fixedSize: 0, dts, ctts, sync: sync.every((x) => x) ? null : sync, offsets, chunkOf, chunkSdi, groups,
+    // signed offsets (version 1 truns) need a version 1 ctts in the new file
+    cttsVersion: runs.some((r) => r.cto && r.version === 1) ? 1 : t.cttsVersion,
+    // the moov was written before the fragments, so its edit can only cover the samples it had then
+    // (Apple's unfinished recordings: the first 2 s); ffmpeg and AVFoundation play the edit's media
+    // on through the fragments, and so do we
+    edit: { ...t.edit, lengthSec: Infinity },
+    // ffmpeg, and so Chrome, shows fragment samples this much later than the file says (see videoLine)
+    late: lowest < 0 ? -lowest : 0,
+  });
+}
+
+/**
+ * Sound pre-roll groups (see rollGroups) of a track with fragments, as the new file's one sgpd + sbgp.
+ * The moov's sgpd lists the entries and each traf's sbgp maps its samples to them, or (index 0x10001
+ * on) to entries of the traf's own sgpd: those are added after the moov's, as one sgpd must hold them
+ * all in the new file. A sample no sbgp mentions gets the moov sgpd's default entry (version 2), else
+ * none. The moov's sgpd is kept even if no sample maps to it (ffmpeg's fragments map none), so the new
+ * file says what the source says.
+ */
+function fragmentGroups(dv, t, runs, n) {
+  const out = [];
+  for (const type of ROLL) {
+    const box = t.stblKids.find((b) => b.type === "sgpd" && fourcc(dv, b.body + 4) === type);
+    if (!box && !runs.some((r) => r.groups.some((g) => g.type === type && g.local.length))) continue;
+    const entries = box ? sgpdEntries(dv, box) : [], inMoov = entries.length;
+    const dflt = box && dv.getUint8(box.body) >= 2 ? dv.getUint32(box.body + 12) : 0;
+    const sbgp = t.stblKids.find((b) => b.type === "sbgp" && fourcc(dv, b.body + 4) === type);
+    const index = new Uint32Array(n);
+    if (sbgp) index.set(sbgpIndex(dv, sbgp, t.n, dflt)); else index.fill(dflt, 0, t.n);
+    let i = t.n, added = false;
+    for (const r of runs) {
+      const g = r.groups.find((x) => x.type === type);
+      for (let j = 0; j < r.n; j++, i++) {
+        let x = g ? g.index[j] : UNMAPPED;
+        if (x === UNMAPPED) x = dflt;
+        else if (x > 0x10000) {                       // the traf's own entry: the same entry in the new sgpd
+          const roll = g.local[x - 0x10001];
+          x = roll === undefined ? 0 : entries.indexOf(roll) + 1;
+          if (roll !== undefined && !x) { entries.push(roll); x = entries.length; added = true; }
+        } else if (x > inMoov) x = 0;                 // names an entry the moov doesn't have
+        index[i] = x;
+      }
+    }
+    if (entries.length) out.push({ type, sgpd: box && !added ? boxBytes(dv, box) : sgpdBox(type, entries), index });
+  }
+  return out;
+}
+
+/** The roll distances (int16) a roll/prol sgpd box lists. */
+function sgpdEntries(dv, b) {
+  const v = dv.getUint8(b.body), out = [];
+  const len = v >= 1 ? dv.getUint32(b.body + 8) : 2;
+  let p = b.body + (v >= 2 ? 16 : v === 1 ? 12 : 8);
+  if (p + 4 > b.end) throw format("broken sgpd box");
+  const count = dv.getUint32(p);
+  p += 4;
+  for (let k = 0; k < count; k++) {
+    let l = len;
+    if (!l) { if (p + 4 > b.end) throw format("broken sgpd box"); l = dv.getUint32(p); p += 4; }
+    if (l < 2 || p + l > b.end) throw format("broken sgpd box");
+    out.push(dv.getInt16(p));
+    p += l;
+  }
+  return out;
+}
+
+function sgpdBox(type, entries) {
+  return fullBox("sgpd", 1, 0, 12 + 2 * entries.length, (dv, p) => {
+    for (let i = 0; i < 4; i++) dv.setUint8(p + i, type.charCodeAt(i));
+    dv.setUint32(p + 4, 2);                          // default_length: every entry is one int16
+    dv.setUint32(p + 8, entries.length);
+    entries.forEach((roll, k) => dv.setInt16(p + 12 + 2 * k, roll));
+  });
+}
+
 /* ---------- choosing the frames ---------- */
 
 /**
@@ -518,9 +854,15 @@ function videoLine(v) {
   sufMin[n] = maxC + Math.max(1, dts[maxI + 1] - dts[maxI]);
   for (let i = n - 1; i >= 0; i--) { const c = cts(i); sufMin[i] = c < sufMin[i + 1] ? c : sufMin[i + 1]; }
 
-  // the presented part of the media, through the edit list
-  const toMedia = (sec) => v.edit.media + (sec - v.edit.delaySec) * ts;
-  const toSec = (m) => v.edit.delaySec + (m - v.edit.media) / ts;
+  // the presented part of the media, through the edit list. Points are times on the app's player.
+  // For a fragmented file whose composition offsets go negative (ffmpeg's cmaf output, Apple's
+  // unfinished recordings), Chrome and Edge (ffmpeg's demuxer) show every frame `late` ticks later
+  // than the file says, the largest negative offset (2 frames on those files), while Safari shows it
+  // where the file says. Cut points follow Chrome; the sound is still lined up with the picture as the
+  // file says (alignedOutput), as Safari plays it and as every player plays the new, ordinary file.
+  const late = v.late || 0;
+  const toMedia = (sec) => v.edit.media - late + (sec - v.edit.delaySec) * ts;
+  const toSec = (m) => v.edit.delaySec + (m - v.edit.media + late) / ts;
   const winStart = Math.max(sufMin[0], v.edit.media);
   const winEnd = Math.min(sufMin[n], v.edit.media + v.edit.lengthSec * ts);
 
@@ -533,7 +875,7 @@ function videoLine(v) {
     }
     return keys[ans];
   };
-  return { cts, sufMin, toMedia, toSec, winStart, winEnd, keys, keyAtOrBefore };
+  return { cts, sufMin, toMedia, toSec, winStart, winEnd, keys, keyAtOrBefore, lateSec: late / ts };
 }
 
 /**
@@ -603,7 +945,7 @@ function planVideo(v, segs, movieTs, line = videoLine(v)) {
       outStart: (b.out + from - b.presStart) / ts, outEnd: lastOut,
     });
   }
-  return { blocks, points, total: out, cts, toSec, movieTs };
+  return { blocks, points, total: out, cts, toSec, movieTs, lateSec: line.lateSec };
 }
 
 function syncList(t) {
@@ -689,12 +1031,13 @@ function alignedOutput(a, video, plan, movieTs) {
     return x;
   };
   const half = (T(Math.min(1, n)) - T(0)) / 2 || 0;
+  const fileSec = (m) => plan.toSec(m) - plan.lateSec;    // the picture's time as the file says (see videoLine)
   const runs = [];
   let A = 0, gapSec = 0, gapTicks = 0, prev = 0, m = 0;
   const shift = [];               // per block: output second - source second, for this track
   for (let bi = 0; bi < plan.blocks.length; bi++) {
     const b = plan.blocks[bi];
-    const srcSec = plan.toSec(b.presStart), vOut = b.out / vts, vEnd = (b.out + b.presEnd - b.presStart) / vts;
+    const srcSec = fileSec(b.presStart), vOut = b.out / vts, vEnd = (b.out + b.presEnd - b.presStart) / vts;
     let now = gapSec + A / ts;      // where this block's sound will start in the new file
     const tgt = toMedia(srcSec + (now - vOut));
     let first;
@@ -725,7 +1068,7 @@ function alignedOutput(a, video, plan, movieTs) {
   dOut[m] = pos;
   const mediaTime = cOut && m ? Math.max(0, cOut[0]) : 0;
   // per point: where its start plays on this track, and the error against the picture
-  const vShift = plan.blocks.map((b) => b.out / vts - plan.toSec(b.presStart));
+  const vShift = plan.blocks.map((b) => b.out / vts - fileSec(b.presStart));
   const blockOf = plan.points.map((p) => {
     let i = plan.blocks.findIndex((b) => p.outStart < (b.out + b.presEnd - b.presStart) / vts);
     return i === -1 ? plan.blocks.length - 1 : i;
@@ -735,7 +1078,7 @@ function alignedOutput(a, video, plan, movieTs) {
     edit: { emptyTicks: gapTicks, mediaTime, length: pos },
     info: {
       id: a.id, kind: a.kind === "video" ? "video" : "audio", codec: a.codec, timescale: ts, samples: m,
-      starts: plan.points.map((p, i) => p.srcStart + shift[blockOf[i]]),
+      starts: plan.points.map((p, i) => p.srcStart - plan.lateSec + shift[blockOf[i]]),
       syncError: plan.points.map((p, i) => shift[blockOf[i]] - vShift[blockOf[i]]),
     },
     movieDuration: gapTicks + Math.round((pos * movieTs) / ts),
@@ -899,13 +1242,13 @@ function runs(m, valueAt) {
   return out;
 }
 
-function tablesFor(o, buf) {
+function tablesFor(o) {
   const t = o.track, { keep, dOut, cOut } = o, m = keep.length;
   const boxesOut = [];
   if (t.kind === "audio" && o.keepRoll) {
     for (const g of t.groups) {                                  // sgpd as it was, sbgp for the kept samples
       const r = runs(m, (k) => g.index[keep[k]]);
-      boxesOut.push(buf.subarray(g.sgpd.start, g.sgpd.end), fullBox("sbgp", 0, 0, 8 + 4 * r.length, (dv, p) => {
+      boxesOut.push(g.sgpd, fullBox("sbgp", 0, 0, 8 + 4 * r.length, (dv, p) => {
         for (let i = 0; i < 4; i++) dv.setUint8(p + i, g.type.charCodeAt(i));
         dv.setUint32(p + 4, r.length / 2);
         for (let i = 0; i < r.length; i++) dv.setUint32(p + 8 + 4 * i, r[i]);
@@ -993,7 +1336,7 @@ function withDuration(buf, b, v0Offset, v1Offset, duration) {
 function trakNode(movie, o, stco) {
   const { buf, timescale: movieTs } = movie, t = o.track;
   const raw = (b) => buf.subarray(b.start, b.end);
-  o.tables ??= tablesFor(o, buf);  // built once; only the chunk offsets change between rounds
+  o.tables ??= tablesFor(o);  // built once; only the chunk offsets change between rounds
   const stblKids = [raw(t.stsd), ...o.tables, stco];
   const minfKids = t.minfKids.map((b) => (b.type === "stbl" ? node("stbl", stblKids) : raw(b)));
   const mediaDur = o.dOut[o.keep.length];

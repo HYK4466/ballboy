@@ -1,5 +1,5 @@
 # Only the product implementation is tracked:
-#   ballboy-site/  backend/  tools/
+#   ballboy-site/  backend/  tools/  README.md
 # Everything below stays on this computer.
 
 # Project notes and the results page (taken off GitHub 12/8)
@@ -23,7 +23,6 @@ BALLBOY.md
 # Class MVT template the project started from (ballboy-site/ replaced it)
 site/
 postman/
-README.md
 
 # Throwaway test pages, not part of the product
 ballboy-test/

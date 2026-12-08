@@ -1,6 +1,11 @@
 # Only the product implementation is tracked:
-#   ballboy-site/  backend/  tools/  results.html  sheet-setup.txt  BUILD-PLAN.md
+#   ballboy-site/  backend/  tools/
 # Everything below stays on this computer.
+
+# Project notes and the results page (taken off GitHub 12/8)
+/BUILD-PLAN.md
+/results.html
+/sheet-setup.txt
 
 # macOS and editor files
 .DS_Store

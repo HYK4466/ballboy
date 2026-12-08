@@ -1,5 +1,9 @@
 /* BallBoy landing page: tracking, the interactive demo, the preview player and the signup form (the fake door).
  *
+ * Since 12/8 every upload/start button links straight to the app (app/), so nothing opens the
+ * signup popup and the upload:popup / upload:close events and signups stop. Sections 6 and 7
+ * stay in case the door comes back (a button marked data-door opens it).
+ *
  * Everything goes to one Google Sheet through the class Apps Script backend
  * (backend/Code.gs, used as-is: ?action=insert&table=<tab>&data=<json>).
  * That backend needs each tab to EXIST with this exact header row (row 1),

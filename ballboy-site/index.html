@@ -50,7 +50,7 @@
         <button type="button" data-set-lang="ko" aria-pressed="true">KO</button>
         <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
       </div>
-      <a class="btn btn-primary btn-sm" href="#signup" data-door data-cta="header"><span class="ko">무료로 시작</span><span class="en">Start free</span></a>
+      <a class="btn btn-primary btn-sm" href="app/" data-cta="header"><span class="ko">무료로 시작</span><span class="en">Start free</span></a>
     </div>
   </div>
 </header>
@@ -66,7 +66,7 @@
         <p class="lead ko">휴대폰으로 찍은 테니스 경기에서 공 줍고 서브 준비하는 시간을 싹 잘라내, 랠리만 남겨드려요.</p>
         <p class="lead en">We cut the ball-chasing and serve prep out of the tennis matches you film on your phone, and keep only the rallies.</p>
         <div class="hero-ctas">
-          <a class="btn btn-primary" href="#signup" data-door data-cta="hero"><span class="ko">내 경기 영상 올리기</span><span class="en">Upload my match</span></a>
+          <a class="btn btn-primary" href="app/" data-cta="hero"><span class="ko">내 경기 영상 올리기</span><span class="en">Upload my match</span></a>
           <a class="btn btn-ghost" href="#how" data-cta="hero_how"><span class="ko">어떻게 작동하나요?</span><span class="en">How it works</span></a>
         </div>
         <p class="hero-note"><span class="ko">갤럭시 · 아이폰 모두 OK · 앱 설치 없음</span><span class="en">Galaxy &amp; iPhone · No app to install</span></p>
@@ -265,7 +265,7 @@
         </aside>
       </div>
       <div class="preview-cta reveal">
-        <a class="btn btn-primary" href="#signup" data-door data-cta="preview"><span class="ko">내 경기 영상으로 해보기 →</span><span class="en">Try it with my match →</span></a>
+        <a class="btn btn-primary" href="app/" data-cta="preview"><span class="ko">내 경기 영상으로 해보기 →</span><span class="en">Try it with my match →</span></a>
       </div>
     </div>
   </section>
@@ -301,20 +301,20 @@
             <li class="good"><span class="ko">랠리 하나만 골라 공유</span><span class="en">Share a single rally</span></li>
             <li class="good"><span class="ko">갤럭시 · 아이폰 모두 OK</span><span class="en">Galaxy and iPhone both work</span></li>
           </ul>
-          <a class="btn btn-primary" href="#signup" data-door data-cta="compare"><span class="ko">내 경기 영상 올리기</span><span class="en">Upload my match</span></a>
+          <a class="btn btn-primary" href="app/" data-cta="compare"><span class="ko">내 경기 영상 올리기</span><span class="en">Upload my match</span></a>
         </article>
       </div>
     </div>
   </section>
 
-  <!-- ===================== closing call to action (opens the upload popup) ===================== -->
+  <!-- ===================== closing call to action (goes straight to the app in app/) ===================== -->
   <section id="signup" class="alt">
     <div class="wrap">
       <div class="final-card reveal">
         <span class="final-icon" aria-hidden="true">🎾</span>
         <h2><span class="ko">지금 바로 랠리만 남겨보세요</span><span class="en">Keep just the rallies, starting now</span></h2>
         <p class="muted"><span class="ko">휴대폰에 있는 경기 영상 하나면 충분해요.</span><span class="en">One match video from your phone is all it takes.</span></p>
-        <a class="btn btn-primary btn-lg" href="#signup" data-door data-cta="final"><span class="ko">내 경기 영상 올리기</span><span class="en">Upload my match</span></a>
+        <a class="btn btn-primary btn-lg" href="app/" data-cta="final"><span class="ko">내 경기 영상 올리기</span><span class="en">Upload my match</span></a>
         <p class="fine"><span class="ko">무료 · 갤럭시 · 아이폰 OK · 앱 설치 없음</span><span class="en">Free · Galaxy &amp; iPhone · No app to install</span></p>
       </div>
     </div>
@@ -328,14 +328,15 @@
   </div>
 </footer>
 
-<!-- phones only: register button that follows you once the hero is out of view -->
-<a class="float-cta btn btn-primary" href="#signup" data-door data-cta="floating" aria-hidden="true" tabindex="-1"><span class="ko">무료로 시작하기</span><span class="en">Start for free</span></a>
+<!-- phones only: start button (goes to app/) that follows you once the hero is out of view -->
+<a class="float-cta btn btn-primary" href="app/" data-cta="floating" aria-hidden="true" tabindex="-1"><span class="ko">무료로 시작하기</span><span class="en">Start for free</span></a>
 
 <!-- small message for the preview's share buttons -->
 <p class="toast" data-p-toast role="status" aria-live="polite"></p>
 
-<!-- upload popup = the door. Every upload/start button opens it.
-     It asks people to register (name, email) before uploading. Nothing is uploaded:
+<!-- upload popup = the door. Since 12/8 no button opens it: every upload/start button goes
+     straight to the app in app/. Kept so the door can come back by putting data-door (and
+     href="#signup") on a button again. It asks people to register (name, email) before uploading. Nothing is uploaded:
      after registering, the thank-you popup says the service isn't open yet (the reveal). -->
 <dialog id="upload" class="upload-dialog" aria-labelledby="upload-title">
   <button class="dialog-x" type="button" data-upload-close aria-label="닫기 / Close">×</button>

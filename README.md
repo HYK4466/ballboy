@@ -1,54 +1,54 @@
-# BallBoy (볼보이)
+# 볼보이 (BallBoy)
 
-BallBoy finds every rally in a tennis match video from the sound of the ball, plays only the rallies, and saves a rallies-only video. It runs in your browser, and your video is never uploaded.
+볼보이는 테니스 경기 영상에서 공 치는 소리로 랠리를 모두 찾아요. 랠리만 재생하고, 랠리만 모은 영상으로 저장할 수 있어요. 브라우저 안에서 돌아가고, 영상은 어디에도 업로드되지 않아요.
 
-## What you need
+## 필요한 것
 
 - Git
-- Python 3.7 or newer. On Windows the command may be `py` instead of `python3`.
-- Chrome on a computer
-- Your match video as an MP4 or MOV file, with its sound, as it was filmed
+- Python 3.7 이상. Windows에서는 명령어가 `python3` 대신 `py`일 수 있어요.
+- 컴퓨터용 Chrome
+- 찍은 그대로의 내 경기 영상 (MP4 또는 MOV 파일, 소리 포함)
 
-## Run it
+## 실행하기
 
-1. Clone the repo.
+1. 저장소를 클론하세요.
 
    ```
    git clone https://github.com/HYK4466/ballboy.git
    ```
 
-2. Go into it.
+2. 저장소 폴더로 들어가세요.
 
    ```
    cd ballboy
    ```
 
-3. Start a web server with `ballboy-site/` as the web root. Run this from the repo root and leave it running:
+3. `ballboy-site/`를 웹 루트로 하는 웹 서버를 켜세요. 저장소 루트에서 실행하고, 계속 켜 두세요.
 
    ```
    python3 -m http.server 8765 --directory ballboy-site --bind 127.0.0.1
    ```
 
-4. Open http://localhost:8765/app/ in Chrome.
+4. Chrome에서 이 주소를 여세요: http://localhost:8765/app/
 
-5. To stop the server, press Ctrl+C in its terminal.
+5. 서버를 끄려면 서버를 켠 터미널에서 Ctrl+C를 누르세요.
 
-## Use it with your video
+## 내 영상으로 쓰기
 
-1. Click **🎥 내 경기 영상 고르기** (Pick my match video) and choose your video.
-2. Wait while **랠리를 찾고 있어요** (Finding the rallies) shows, and stay on the page until it is done. Reading the sound is the long step.
-3. Watch. The player skips the waiting time between points. Click a point in the **찾은 포인트** (Points found) list to jump to it. Space plays and pauses; → goes to the next point, and ← goes back to the start of the point (press it again for the previous one).
-4. Optional: the **탐지 민감도** (Sensitivity) slider has 낮음 (Low), 보통 (Medium, the default) and 높음 (High). A change is instant; the video is not read again.
-5. Optional: **✏️ 직접 편집** (Edit by hand) lets you trim, split, add and delete points. Click **✓ 완료** (Done) when you finish.
-6. Save. Click **🎬 랠리만 모은 영상 저장** (Save a rallies-only video), then **⬇️ 저장** (Save). To save just one point, click 📤 next to it in the list.
+1. **🎥 내 경기 영상 고르기**를 누르고 영상을 고르세요.
+2. **랠리를 찾고 있어요**가 보이는 동안 기다리세요. 끝날 때까지 이 페이지에 머물러 주세요. 가장 오래 걸리는 단계는 소리를 읽는 단계예요.
+3. 영상을 보세요. 플레이어가 포인트 사이 대기 시간을 건너뛰어요. **찾은 포인트** 목록에서 포인트를 누르면 그 포인트로 바로 가요. Space 키로 재생하고 멈춰요. → 키를 누르면 다음 포인트로 가요. ← 키를 누르면 지금 포인트의 처음으로 돌아가고, 한 번 더 누르면 이전 포인트로 가요.
+4. (선택) **탐지 민감도** 슬라이더에서 낮음 / 보통 / 높음을 고를 수 있어요. 기본값은 보통이에요. 바꾸면 바로 적용되고, 영상을 다시 읽지 않아요.
+5. (선택) **✏️ 직접 편집**에서 포인트 길이를 조절하고, 포인트를 자르고, 추가하고, 삭제할 수 있어요. 다 끝나면 **✓ 완료**를 누르세요.
+6. 저장하세요. **🎬 랠리만 모은 영상 저장**을 누른 다음 **⬇️ 저장**을 누르세요. 포인트 하나만 저장하려면 목록에서 그 포인트 옆의 📤 버튼을 누르세요.
 
-If you pick the same file again later, the results open at once. They are kept in this browser; the video itself is not.
+나중에 같은 파일을 다시 고르면 결과가 바로 열려요. 결과는 이 브라우저에 남지만, 영상 자체는 남지 않아요.
 
-The **KO / EN** buttons at the top switch the language.
+맨 위의 **KO / EN** 버튼으로 언어를 바꿀 수 있어요.
 
-## If it doesn't work
+## 잘 안 될 때
 
-- **Don't open the HTML files by double-clicking.** On a `file://` page the browser blocks the app's JavaScript modules, so nothing works.
-- **Serve `ballboy-site/`, not the repo root.** Run the command in step 3 from the repo root, with `--directory ballboy-site`.
-- **`Address already in use`:** another program has port 8765. Pick another port, for example 8766, in both the command and the address.
-- **The rallies-only video is refused:** some files can't be saved as one video, but you can still save points one by one with 📤.
+- **HTML 파일을 더블클릭해서 열지 마세요.** `file://` 페이지에서는 브라우저가 앱의 JavaScript 모듈을 막아서 아무것도 동작하지 않아요.
+- **서버 루트는 저장소 루트가 아니라 `ballboy-site/`여야 해요.** 3단계의 명령을 저장소 루트에서 `--directory ballboy-site`와 함께 실행하세요.
+- **`Address already in use`:** 다른 프로그램이 8765 포트를 쓰고 있어요. 8766처럼 다른 포트를 골라 명령과 주소 양쪽에 넣으세요.
+- **랠리만 모은 영상 저장이 안 될 때:** 어떤 파일은 한 영상으로 모아 저장할 수 없어요. 그래도 📤 버튼으로 포인트를 하나씩 저장할 수 있어요.
